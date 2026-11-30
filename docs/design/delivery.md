@@ -56,8 +56,8 @@ calls it is in the
 Matchmark has no staging either, until its console exists (operator
 decision, 2026-11-19; workspace#252): every merge to `main` of `matchmark` is
 a release, with a prod PR in `gitops`.
-Cauce has none (operator decision, 2026-11-30; workspace#321): every merge
-to its `main` is a release, with a prod PR in `gitops`.
+Cauce has none either (2026-11-30; workspace#321): every merge to its `main`
+is a release, with a prod PR in `gitops`.
 
 **Promotion is a PR in `gitops`, and the image is never rebuilt.** An rc and a
 release each tag the same digest with their version, and open a PR in `gitops`

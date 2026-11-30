@@ -676,15 +676,15 @@ and
 How it is deployed and operated is `gitops`' own, in its
 [`apps/matchmark/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md).
 
-**Cauce is a proof of concept, one application in `gitops`** (operator
-decisions, 2026-11-30; workspace#321): hosted provisionally at
-`cauce.0xc0.cc`, from `apps/cauce/prod`, in the namespace `cauce`. Its repo is
-`0xc0-labs/cauce`, private, and what Cauce is lives there. Its stack is a Rust
+**Cauce is a proof of concept, one application in `gitops`** (2026-11-30;
+workspace#321), from `apps/cauce/prod`, in the namespace `cauce`. The operator
+decided that it is hosted provisionally at `cauce.0xc0.cc`; that its repo is
+`0xc0-labs/cauce`, private, where what Cauce is lives; that its stack is a Rust
 API (Axum, Tokio, SQLx), a Vite, React and TypeScript front with no Next.js,
-and PostgreSQL. It is public, behind its own login, with no Cloudflare Access
-application in front, and it asks not to be indexed. It is one image,
-`ghcr.io/0xc0-labs/cauce`, private, in which the API serves the front's static
-files: one Deployment, one route. It runs one replica by design, since the API
+and PostgreSQL; and that it is public, behind its own login, with no
+Cloudflare Access application in front, and asks not to be indexed. It is one
+image, `ghcr.io/0xc0-labs/cauce`, private, in which the API serves the front's
+static files: one Deployment, one route. It runs one replica by design, since the API
 keeps live state in memory and a second replica would be a second state; a
 restart drops what is in flight, which a proof of concept accepts.
 `cauce.0xc0.cc` is the first public name under `0xc0.cc`, on the listener and
