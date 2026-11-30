@@ -56,6 +56,8 @@ calls it is in the
 Matchmark has no staging either, until its console exists (operator
 decision, 2026-11-19; workspace#252): every merge to `main` of `matchmark` is
 a release, with a prod PR in `gitops`.
+Cauce has none either (2026-11-30; workspace#321): every merge to its `main`
+is a release, with a prod PR in `gitops`.
 
 **Promotion is a PR in `gitops`, and the image is never rebuilt.** An rc and a
 release each tag the same digest with their version, and open a PR in `gitops`
@@ -151,6 +153,14 @@ with `node-check` (2026-11-19; .github#199): Matchmark's checks run through
 it. How a repo calls it is in the
 [`.github` README](https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos).
 
+**A Rust repo checks its code with `rust-check`**, as a Python repo does with
+`python-check` (2026-11-30; .github#224). What is its own: it fetches the
+dependencies locked, runs the repo's `lint` and `test` mise tasks, and keeps
+the compiled dependencies between runs, the first of the org's checks to
+cache a build. On the org's runners it bounds Cargo to the cores one build
+has there. How a repo calls it is in the
+[`.github` README](https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos).
+
 **Integration tests bring their own PostgreSQL, from mise** (operator
 decision, 2026-10-12; workspace#93). It was decided while the checks ran on
 the self-hosted runners, which have no Docker and where nothing may listen on
@@ -232,7 +242,11 @@ and nothing that differs between environments is baked into the image (no
 the uploaded files are public, from R2 (workspace#88), and the admin,
 behind Cloudflare Access ([platform](platform.md)); the API and
 authentication stay inside. A public CMS API stays
-[discarded](../discarded.md).
+[discarded](../discarded.md). Cauce's front is the exception (operator
+decision, 2026-11-30; workspace#321): a single-page application, Vite and
+React, whose static files its own API serves from the same image and the same
+origin. The browser calls that API and nothing else, so there is no second
+backend for a BFF to hide, and the rule stands for every site with a CMS.
 
 **Observable as every application is, in both environments.** The rule in
 [platform](platform.md)
