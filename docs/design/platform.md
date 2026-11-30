@@ -676,6 +676,26 @@ and
 How it is deployed and operated is `gitops`' own, in its
 [`apps/matchmark/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md).
 
+**Cauce is a proof of concept, one application in `gitops`** (operator
+decisions, 2026-11-30; workspace#321): hosted provisionally at
+`cauce.0xc0.cc`, from `apps/cauce/prod`, in the namespace `cauce`. Its repo is
+`0xc0-labs/cauce`, private, and what Cauce is lives there. Its stack is a Rust
+API (Axum, Tokio, SQLx), a Vite, React and TypeScript front with no Next.js,
+and PostgreSQL. It is public, behind its own login, with no Cloudflare Access
+application in front, and it asks not to be indexed. It is one image,
+`ghcr.io/0xc0-labs/cauce`, private, in which the API serves the front's static
+files: one Deployment, one route. It runs one replica by design, since the API
+keeps live state in memory and a second replica would be a second state; a
+restart drops what is in flight, which a proof of concept accepts.
+`cauce.0xc0.cc` is the first public name under `0xc0.cc`, on the listener and
+certificate that domain already has, so `infrastructure` changes nothing for
+it. Its database is one more on the shared PostgreSQL, with no server of its
+own. It is observable as every application is: traces and metrics over OTLP to
+the gateway, its logs on stdout in the OpenTelemetry JSON line that
+`@0xc0-labs/observability` writes, written from Rust in the repo itself since
+that package is npm's, and RUM through Faro. Its secrets are at `apps/cauce/`
+in Vault, `database` and `session`.
+
 **Application repos carry the `app` topic** (operator decision,
 2026-10-09), set in `.github`'s `terraform.tfvars` with the others.
 
