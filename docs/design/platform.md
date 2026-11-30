@@ -684,9 +684,9 @@ API (Axum, Tokio, SQLx), a Vite, React and TypeScript front with no Next.js,
 and PostgreSQL; and that it is public, behind its own login, with no
 Cloudflare Access application in front, and asks not to be indexed. It is one
 image, `ghcr.io/0xc0-labs/cauce`, private, in which the API serves the front's
-static files: one Deployment, one route. It runs one replica by design, since the API
-keeps live state in memory and a second replica would be a second state; a
-restart drops what is in flight, which a proof of concept accepts.
+static files: one Deployment, one route. It runs one replica by design, since
+the API keeps live state in memory and a second replica would be a second
+state; a restart drops what is in flight, which a proof of concept accepts.
 `cauce.0xc0.cc` is the first public name under `0xc0.cc`, on the listener and
 certificate that domain already has, so `infrastructure` changes nothing for
 it. Its database is one more on the shared PostgreSQL, with no server of its
