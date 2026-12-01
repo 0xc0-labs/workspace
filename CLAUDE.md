@@ -402,6 +402,9 @@ What runs today:
   project board), reached over WARP only (0xc0-labs/workspace#247);
   Matchmark, with a gateway, a Temporal and a factory worker of its own,
   reached over WARP only (0xc0-labs/workspace#252, 0xc0-labs/workspace#255);
+  Cauce, a proof of concept at `cauce.0xc0.cc`, public behind its own
+  sign-in and not indexed, deployed from `gitops`' `apps/cauce/prod`, one
+  replica, with no staging (0xc0-labs/workspace#321);
   each site's own Strapi, in `cms/` of its repo (`artistlabco.com`'s first;
   0xc0-labs/workspace#202). Every application repo carries the `app` topic.
 
