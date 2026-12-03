@@ -694,7 +694,11 @@ own. It is observable as every application is: traces and metrics over OTLP to
 the gateway, its logs on stdout in the OpenTelemetry JSON line that
 `@0xc0-labs/observability` writes, written from Rust in the repo itself since
 that package is npm's, and RUM through Faro. Its secrets are at `apps/cauce/`
-in Vault, `database` and `session`.
+in Vault, `database` and `session`. A second instance of the image, its
+staging, runs from `apps/cauce/staging`, in the namespace `cauce-staging`, at
+`cauce-staging.0xc0.cc`, on its own database, `cauce-staging`, with its
+secrets at `apps/cauce-staging/` (2026-12-03; workspace#329;
+[delivery](delivery.md), [network](network.md)).
 
 **Application repos carry the `app` topic** (operator decision,
 2026-10-09), set in `.github`'s `terraform.tfvars` with the others.
