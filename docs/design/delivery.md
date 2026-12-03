@@ -56,8 +56,18 @@ calls it is in the
 Matchmark has no staging either, until its console exists (operator
 decision, 2026-11-19; workspace#252): every merge to `main` of `matchmark` is
 a release, with a prod PR in `gitops`.
-Cauce has none either (2026-11-30; workspace#321): every merge to its `main`
-is a release, with a prod PR in `gitops`.
+
+**Cauce has a staging, and its production changes by a manual release**
+(operator decision, 2026-12-03; workspace#329). It began with none
+(2026-11-30; workspace#321), releasing every merge to `main` as `offby1.cc`
+does. It now runs two instances of one image, so that the demo's data and any
+real data never share a database or an instance: staging runs the demo
+(`CAUCE_DEMO=true`), and prod runs without it (`false`), on a database that
+holds no demo data. It takes the flow of an application with staging, as
+`artistlabco.com` does: every merge to `main` cuts a release candidate that
+reaches staging, and the operator's `release` makes the rc that staging runs a
+release and opens prod's PR. Running `ci` by hand no longer cuts a Cauce
+release (dropped 2026-12-03).
 
 **Promotion is a PR in `gitops`, and the image is never rebuilt.** An rc and a
 release each tag the same digest with their version, and open a PR in `gitops`
@@ -189,8 +199,9 @@ environment: prod keeps the application's name and namespace, `<app>`;
 staging is `<app>-staging`. Staging has its own database on the shared
 server, its own bucket, and its own `apps/<app>-staging/` path in Vault,
 which the `apps` role already covers. It is reached over WARP, at
-`<app>-staging.int.0xc0.cc` (a front's can also be published behind Access:
-[network](network.md)), and is observed as prod is, its signals tagged
+`<app>-staging.int.0xc0.cc` (a front's can also be published behind Access, and
+Cauce's is public by exception: [network](network.md)), and is observed as
+prod is, its signals tagged
 `deployment.environment=staging`. Its data is a seed versioned in the
 application's repo: test content and users, reset when needed; later, once
 prod has content, a copy of prod without its users, run by the operator.

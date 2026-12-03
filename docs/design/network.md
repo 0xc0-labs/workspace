@@ -165,6 +165,14 @@ of `infrastructure`'s `docs/zones.md`.
   `gitops` routes the name. The internal name ([delivery](delivery.md))
   stays. Nothing else is published this way but a site's CMS admin
   ([platform](platform.md)).
+- **Cauce's staging, public with no Access** (operator decision, 2026-12-03;
+  workspace#329): the one exception to the rule above. Cauce's staging is
+  published at `cauce-staging.0xc0.cc`, a public name like `cauce.0xc0.cc`,
+  with no Cloudflare Access application in front: it is behind the
+  application's own sign-in and asks not to be indexed. The reason is that it
+  runs the demo, whose guests enter by a link, not through an Access login.
+  It is an exception, and nothing else is published this way: any other
+  staging stays internal or goes behind Access.
 - **Internal services** (operator decision, 2026-09-30): a path of their own,
   separated by network. A second VIP on the LBs, `10.10.4.9`, sends its 443
   to Traefik's `internal` entrypoint; Cloudflare Gateway resolves every
