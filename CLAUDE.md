@@ -23,7 +23,7 @@ it too.
 | `matchmark/`     | `matchmark`       | Matchmark, the platform for applications made of AI agents; its design in `docs/` |
 | `matchmark-config/` | `matchmark-config` | Matchmark's definitions for the org's own workspace |
 | `matchmark-playground/` | `matchmark-playground` | the repo Matchmark's factory opens its pull requests in; nothing of value lives there |
-| `cauce/`         | `cauce`           | Cauce, a proof of concept: a Rust API that serves its React front |
+| `cauce/`         | `cauce`           | Cauce, a proof of concept: a Rust API and its React front, two pieces behind one origin (staging first) |
 | `app-*/`         | various           | applications                                    |
 
 Dependency order: `.github` → `infrastructure` → `gitops` → `vault` →
@@ -403,10 +403,12 @@ What runs today:
   Matchmark, with a gateway, a Temporal and a factory worker of its own,
   reached over WARP only (0xc0-labs/workspace#252, 0xc0-labs/workspace#255);
   Cauce, a proof of concept at `cauce.0xc0.cc`, public behind its own
-  sign-in and not indexed, deployed from `gitops`' `apps/cauce/prod`, one
-  replica, and a staging at `cauce-staging.0xc0.cc` (0xc0-labs/workspace#321,
-  0xc0-labs/workspace#329), whose own Zitadel answers at
-  `cauce-id-staging.0xc0.cc`, with nobody signing in through it yet
+  sign-in and not indexed, deployed from `gitops`' `apps/cauce/prod` as one
+  image, one replica, until its next release; and a staging at
+  `cauce-staging.0xc0.cc` that already runs two pieces behind one origin,
+  `cauce-api` and `cauce-web` (0xc0-labs/workspace#321,
+  0xc0-labs/workspace#329, 0xc0-labs/workspace#337), whose own Zitadel answers
+  at `cauce-id-staging.0xc0.cc`, with nobody signing in through it yet
   (0xc0-labs/workspace#332);
   each site's own Strapi, in `cms/` of its repo (`artistlabco.com`'s first;
   0xc0-labs/workspace#202). Every application repo carries the `app` topic.

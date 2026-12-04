@@ -78,14 +78,16 @@ a release, with a prod PR in `gitops`.
 **Cauce has a staging, and its production changes by a manual release**
 (operator decision, 2026-12-03; workspace#329). It began with none
 (2026-11-30; workspace#321), releasing every merge to `main` as `offby1.cc`
-does. It now runs two instances of one image, so that the demo's data and any
-real data never share a database or an instance: staging runs the demo
+does. It now runs two instances, so that the demo's data and any real data
+never share a database or an instance: staging runs the demo
 (`CAUCE_DEMO=true`), and prod runs without it (`false`), on a database that
 holds no demo data. It takes the flow of an application with staging, as
 `artistlabco.com` does: every merge to `main` cuts a release candidate that
 reaches staging, and the operator's `release` makes the rc that staging runs a
 release and opens prod's PR. Running `ci` by hand no longer cuts a Cauce
-release (dropped 2026-12-03).
+release (dropped 2026-12-03). Each rc and release carries every image the repo
+builds under its one version: the two pieces and, until production has moved
+to them, the single image (below).
 
 **Promotion is a PR in `gitops`, and the image is never rebuilt.** An rc and a
 release each tag the same digest with their version, and open a PR in `gitops`
@@ -110,7 +112,13 @@ front and its CMS are never at different versions. The shared workflows in
 repo** (operator decision, 2026-11-19; workspace#252). Matchmark does:
 `ghcr.io/0xc0-labs/matchmark-<service>`. `release`, `release-candidate` and
 `pin-check` take such an application with `own-image: false` (.github#201).
-How the workflows take it is in the
+**Cauce is heading there** (operator decision, 2026-12-04; workspace#337): its
+two pieces are `ghcr.io/0xc0-labs/cauce-api` and `ghcr.io/0xc0-labs/cauce-web`,
+released under the repo's one version, and the image named after the repo,
+`ghcr.io/0xc0-labs/cauce`, goes once production has moved to them, which is
+with the operator's next release. Until then the repo builds and releases the
+three, so that production's next release is an ordinary promotion and its move
+to two pieces a change of its own. How the workflows take it is in the
 [`.github` README](https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos).
 
 **`gitops` merges through a merge queue** (operator decision, 2026-10-12;
@@ -273,8 +281,12 @@ behind Cloudflare Access ([platform](platform.md)); the API and
 authentication stay inside. A public CMS API stays
 [discarded](../discarded.md). Cauce's front is the exception (operator
 decision, 2026-11-30; workspace#321): a single-page application, Vite and
-React, whose static files its own API serves from the same image and the same
-origin. The browser calls that API and nothing else, so there is no second
+React, whose static files are served on the same origin as its API. Its own
+API served them, from the same image; since 2026-12-04, in staging, a piece of
+their own does, `cauce-web`, on the one host where the API's paths go to the
+API (operator decision, 2026-12-04; workspace#337;
+[platform](platform.md)), and production keeps the single image until its next
+release. The browser calls that API and nothing else, so there is no second
 backend for a BFF to hide, and the rule stands for every site with a CMS.
 
 **Observable as every application is, in both environments.** The rule in
