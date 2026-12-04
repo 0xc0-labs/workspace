@@ -298,9 +298,11 @@ this, never a follow-up:
   `/rum/faro/collect`, which Traefik routes, rate-limited and with `Cookie` and
   `Authorization` removed, to the Faro receiver of the OpenTelemetry gateway;
   the gateway keeps only the allowed apps (`offby1-cc`, `artistlabco-com`,
-  `artistlabco-com-cms`) and writes to Loki. The browser stores nothing, no
-  cookie and no storage, so no consent banner is needed: the client turns off
-  the parts of Faro that would store, and what it collects is in the package's
+  `artistlabco-com-cms`, and Cauce's front, which reports `cauce-web` from its
+  own piece and `cauce` from the single image) and writes to Loki. The browser
+  stores nothing, no cookie and no storage, so no consent banner is needed: the
+  client turns off the parts of Faro that would store, and what it collects is
+  in the package's
   [README](https://github.com/0xc0-labs/packages/blob/main/packages/observability/README.md).
   Grafana's Frontend Observability app and Session Replay are Grafana Cloud's,
   so OpenObserve's RUM screen and session replay went with it.
@@ -682,25 +684,52 @@ decided that it is hosted provisionally at `cauce.0xc0.cc`; that its repo is
 `0xc0-labs/cauce`, private, where what Cauce is lives; that its stack is a Rust
 API (Axum, Tokio, SQLx), a Vite, React and TypeScript front with no Next.js,
 and PostgreSQL; and that it is public, behind its own login, with no
-Cloudflare Access application in front, and asks not to be indexed. It is one
-image, `ghcr.io/0xc0-labs/cauce`, private, in which the API serves the front's
-static files: one Deployment, one route. It runs one replica by design, since
-the API keeps live state in memory and a second replica would be a second
-state; a restart drops what is in flight, which a proof of concept accepts.
+Cloudflare Access application in front, and asks not to be indexed. **It is
+two pieces behind one origin** (operator decision, 2026-12-04; workspace#337):
+`cauce-api`, the API and nothing else, and `cauce-web`, the front's build
+served by Caddy, from two images of one repo under one version,
+`ghcr.io/0xc0-labs/cauce-api` and `ghcr.io/0xc0-labs/cauce-web`, private, each
+with its own Deployment and Service. They answer on one host, routed by path:
+`/api` and `/ws` go to the API, the two probes too, and everything else to the
+front, while the browsers' RUM keeps going to the collector. The origin is one,
+so the session's cookie and the API's same-origin checks do not change, and
+there is no CORS. It replaces what the operator decided on 2026-11-30
+(workspace#321): one image, `ghcr.io/0xc0-labs/cauce`, in which the API served
+the front's static files, with one Deployment and one route, taken to keep one
+process and one origin; the origin stays one. His reason is the architecture's:
+«no tiene mucho sentido que ambas piezas estén juntas». Caddy for the front is
+his choice too, over one executable with two roles («venga, pues Caddy si
+encaja mejor»): a standard web server, with nothing of the API in the front's
+image. The API runs one replica by design, since it keeps live state in memory
+and a second replica would be a second state; a restart drops what is in
+flight, which a proof of concept accepts. The front is stateless and rolls
+with no downtime, its new pod ready before the old one stops. **Staging runs
+the two pieces, and production runs the single image until the operator's next
+release**, which moves it; the image named after the repo goes after that
+([delivery](delivery.md)), and until then the repo keeps building and
+releasing all three under one version.
 `cauce.0xc0.cc` is the first public name under `0xc0.cc`, on the listener and
 certificate that domain already has, so `infrastructure` changes nothing for
 it. Its database is one more on the shared PostgreSQL, with no server of its
-own. It is observable as every application is: traces and metrics over OTLP to
-the gateway, its logs on stdout in the OpenTelemetry JSON line that
-`@0xc0-labs/observability` writes, written from Rust in the repo itself since
-that package is npm's, and RUM through Faro. Its secrets are at `apps/cauce/`
-in Vault, `database` and `session`. A second instance of the image, its
-staging, runs from `apps/cauce/staging`, in the namespace `cauce-staging`, at
-`cauce-staging.0xc0.cc`, on its own database, `cauce-staging`, with its
-secrets at `apps/cauce-staging/` (2026-12-03; workspace#329;
-[delivery](delivery.md), [network](network.md)). The identity provider of its
-people is Zitadel, one instance per environment, which staging already runs
-([below](#cauces-identity-provider); 2026-12-04; workspace#332).
+own. It is observable as every application is, each piece under its own
+service name, `cauce-api` and `cauce-web` (`cauce` in the single image): the
+API sends traces and metrics over OTLP to the gateway and writes its logs on
+stdout in the OpenTelemetry JSON line that `@0xc0-labs/observability` writes,
+written from Rust in the repo itself since that package is npm's; the front
+sends traces the same way and RUM through Faro, has no metrics endpoint of its
+own, so its metrics are the route's and the pod's, and its server is Caddy,
+whose JSON log line is its own and not the org's, as a third-party server's is.
+Its secrets are at `apps/cauce/` in Vault, `database` and `demo-users`. A
+second instance, its staging, runs from `apps/cauce/staging`, in the namespace
+`cauce-staging`, at `cauce-staging.0xc0.cc`, on its own database,
+`cauce-staging`, with its secrets at `apps/cauce-staging/` (2026-12-03;
+workspace#329; [delivery](delivery.md), [network](network.md)); it is the one
+that runs the two pieces. The identity provider of its people is Zitadel, one
+instance per environment, which staging already runs
+([below](#cauces-identity-provider); 2026-12-04; workspace#332). How the pieces
+are built is the repo's; how they are routed, rolled out and operated is
+`gitops`' own, in its
+[`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#two-pieces).
 
 **Application repos carry the `app` topic** (operator decision,
 2026-10-09), set in `.github`'s `terraform.tfvars` with the others.
