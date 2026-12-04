@@ -963,13 +963,14 @@ that had no credentials, because the provider's release reads them from a
 place its own example configuration does not show, and what the seed sets is
 read once, so the only repairs were the console, by hand, or making the
 instance again. The operator would not take the second as a way of working,
-because it «puede ser un precedente para el futuro… y es peligroso», and
-decided: «lo coherente sería que la semilla creara solo lo mínimo para arrancar
-y que todo lo demás, SMTP incluido, lo mantuviera el Job. Así habría una sola
-vía, que además sirve para cambios en vivo… para que sea escalable y
-mantenible». It replaces the mail provider and the rule on its sender's
-domain being part of the first-instance settings. The seed's recipe is
-`gitops`' own, in its
+because it «puede ser un precedente para el futuro… y es peligroso». Asked what
+should be done instead, he took up the orchestrator's proposal in its own
+words, «lo coherente sería que la semilla creara solo lo mínimo para arrancar y
+que todo lo demás, SMTP incluido, lo mantuviera el Job. Así habría una sola
+vía, que además sirve para cambios en vivo», and added his own: «habría que ver
+esto, sí, para que sea escalable y mantenible». It replaces the mail provider
+and the rule on its sender's domain being part of the first-instance settings.
+The seed's recipe is `gitops`' own, in its
 [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance).
 
 **Sign-in is on Zitadel's own pages, with the product's branding, and a second
