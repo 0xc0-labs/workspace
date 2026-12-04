@@ -28,17 +28,35 @@ which has a staging environment, and to `offby1.cc`, which has none (below).
 
 **Trunk-based, versioned from Conventional Commits.** `main` is the trunk:
 short-lived branches, squash merges, no release branches. Every merge to
-`main` builds an image, `sha-<7>`. In an application with staging, it also
-cuts the next release candidate, `vX.Y.Z-rc.N`, a tag on that commit whose
-version `git-cliff` computes from the Conventional Commits since the last
-release (`feat` a minor, `fix` a patch, `!` a major), and every rc goes to
-staging. Its release, `vX.Y.Z`, is a `workflow_dispatch` that the operator or
-the orchestrator runs: it takes the rc that staging runs, read from `gitops`,
-and makes it a GitHub Release on the same commit, with its changelog. A
-hotfix is a fix on `main`, its rc and a release. Versions start at `0.1.0`;
-while in 0.x a breaking change bumps the minor, which npm's caret already
-treats as breaking. `1.0.0` is cut by hand when the first frontend reaches
-prod.
+`main` builds every image of the repo, each `sha-<7>`. In an application with
+staging, it also cuts the next release candidate, `vX.Y.Z-rc.N`, a tag on that
+commit whose version `git-cliff` computes from the Conventional Commits since
+the last release (`feat` a minor, `fix` a patch, `!` a major), and every rc
+goes to staging. Its release, `vX.Y.Z`, is a `workflow_dispatch` that the
+operator or the orchestrator runs: it takes the rc that staging runs, read
+from `gitops`, and makes it a GitHub Release on the same commit, with its
+changelog. A hotfix is a fix on `main`, its rc and a release. Versions start
+at `0.1.0`; while in 0.x a breaking change bumps the minor, which npm's caret
+already treats as breaking. `1.0.0` is cut by hand when the first frontend
+reaches prod.
+
+**A version is never cut behind a newer one, and it ships the images built
+from its own commit** (found by the operator, 2026-12-04; .github#234). The
+jobs that cut a release candidate, or a release where an application
+releases on every push, run one at a time in the order they arrive, which is
+not the commits' order: a slow run of an older commit can arrive after a
+fast run of a newer one. Such a job cuts nothing when a later commit of
+`main` already carries a version, whose build contains its own commit. A
+push to `main` builds every image of the repo whatever paths it touched, as
+the path gates decide for pull requests alone, and a candidate or a release
+pins each image's own build for its commit and fails when one is missing,
+instead of keeping an older digest. The operator saw an older commit about to
+be promoted to staging after a newer one, under a higher version: the guard
+that existed compared version numbers, and the later job always held the
+higher one. How the workflows do it is in the
+[`.github` README](https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos)
+and in its
+[path gates](https://github.com/0xc0-labs/.github/blob/main/README.md#path-gates).
 
 **An application with no staging releases on every push to `main`**
 (operator decisions, 2026-10-12; workspace#140). `offby1.cc` is one, a
