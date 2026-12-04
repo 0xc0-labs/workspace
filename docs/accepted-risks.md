@@ -192,3 +192,17 @@ explicit decision from the operator.
   in `matchmark`'s
   [`docs/architecture/sandbox.md`](https://github.com/0xc0-labs/matchmark/blob/main/docs/architecture/sandbox.md#what-the-sandbox-holds),
   section "What the sandbox holds".
+- The bootstrap key of Cauce's staging Zitadel stays in the cluster as a Secret
+  (accepted on 2026-12-04; workspace#332): the key belongs to a machine user
+  that owns the instance, and Zitadel writes it to a Kubernetes Secret at its
+  first start, so it is outside Vault ([secrets](design/secrets.md)). Whoever
+  reads that Secret acts as the owner of the instance, which can make and
+  remove organizations, users and keys. What limits it is that the Secret is
+  mounted by the application's setup Job alone and by no pod that faces the
+  Internet; that the public name answers `404` on the management API and the
+  console is reached over WARP only ([network](design/network.md)); and that
+  the key expires on 2027-12-04, after which the setup step fails to sign
+  rather than keep working. What ends it is the setup step making a narrower
+  credential and the key being rotated or removed. The detail is in `gitops`'
+  [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
+  section "The first instance".

@@ -171,8 +171,34 @@ of `infrastructure`'s `docs/zones.md`.
   with no Cloudflare Access application in front: it is behind the
   application's own sign-in and asks not to be indexed. The reason is that it
   runs the demo, whose guests enter by a link, not through an Access login.
-  It is an exception, and nothing else is published this way: any other
-  staging stays internal or goes behind Access.
+  It is an exception, and nothing else is published this way but its identity
+  provider's sign-in name, below: any other staging stays internal or goes
+  behind Access.
+- **Cauce's identity provider, on two names** (operator decisions, 2026-12-04;
+  workspace#332): the staging instance of Zitadel
+  ([platform](platform.md#cauces-identity-provider)) answers on
+  `cauce-id-staging.0xc0.cc` and on `cauce-id-staging.int.0xc0.cc`, and they
+  are two because the people who sign in and the operator who runs it are not
+  on the same path.
+  - **`cauce-id-staging.0xc0.cc` is public, with no Cloudflare Access
+    application**, and serves the sign-in pages and OpenID Connect and nothing
+    else: Traefik's route forwards the Login UI, the discovery document, the
+    OAuth and OIDC endpoints and the branding assets, and answers `404` on the
+    console and the management API. The people it serves sign in there, on
+    Zitadel's own pages, and need no WARP, so Access in front would put a second
+    login before the first. It is rate-limited and sends `X-Robots-Tag:
+    noindex, nofollow`.
+  - **`cauce-id-staging.int.0xc0.cc` is the console, over WARP only**, on the
+    internal path like every portal, where the operator signs in as the
+    instance's owner. The console and the management API are not on the public
+    name.
+  - **Production's will be `cauce-id.0xc0.cc`.** The names sit one level under
+    `0xc0.cc` and not at `id.cauce.0xc0.cc`, which the operator chose first and
+    changed on learning its cost (operator decision, 2026-12-04): a second
+    level under `0xc0.cc` needs Cloudflare's paid certificate add-on, where the
+    first level is covered by the certificate Cloudflare already presents.
+  - How the routes are written, and which paths each serves, is `gitops`':
+    [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#identity).
 - **Internal services** (operator decision, 2026-09-30): a path of their own,
   separated by network. A second VIP on the LBs, `10.10.4.9`, sends its 443
   to Traefik's `internal` entrypoint; Cloudflare Gateway resolves every
