@@ -22,11 +22,29 @@ is gone.
   -no-print`, over WARP), into the environment only.
 - **Writing and rotating:** the operator does it by hand, in Vault (`vault`
   repo, README), except a site's integration keys, which its admin enters in
-  its Strapi. The Cloudflare token is the one credential that crosses
-  engines: one copy in `ci/shared/cloudflare` and one in
+  its Strapi, and the two credentials of Cauce's staging Zitadel, which its
+  setup Job writes (below). The Cloudflare token is the one credential that
+  crosses engines: one copy in `ci/shared/cloudflare` and one in
   `platform/shared/cloudflare`, rotated together.
+- **The exception to the operator writing every value: the two credentials
+  Zitadel itself generates for Cauce's staging** (operator decision,
+  2026-12-04; workspace#332). The application's setup Job writes them to Vault,
+  so that no person handles them. It does so through a Vault role that can
+  create and update one path and read nothing, bound to one ServiceAccount: its
+  policy is
+  [`policies/cauce-staging-identity-setup.hcl`](https://github.com/0xc0-labs/vault/blob/main/policies/cauce-staging-identity-setup.hcl)
+  in `vault`, and it cannot read the value back, list, or touch another path.
+  Every other secret of that instance, the master key included, is still the
+  operator's to write
+  ([platform](platform.md#cauces-identity-provider)). The role and the paths
+  are `vault`'s README,
+  [Secrets: the standard](https://github.com/0xc0-labs/vault/blob/main/README.md#secrets-the-standard).
 - **Outside Vault:** what restoring Vault takes cannot live in it. The unseal
   keys and root token, PBS and its Storage Box, Hetzner Robot and Rescue,
   Proxmox `root@pam`, RustFS admin, and the Cloudflare, GitHub and Resend
   accounts with their 2FA are kept in the operator's password manager and an
   offline copy (`vault` README, "Recovery credentials: outside Vault").
+  Outside Vault for another reason, the bootstrap machine key of Cauce's
+  staging Zitadel: Zitadel writes it to a Kubernetes Secret at its first start,
+  so it never passes through a person or through Vault, and it is an
+  [accepted risk](../accepted-risks.md).

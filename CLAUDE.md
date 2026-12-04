@@ -405,7 +405,9 @@ What runs today:
   Cauce, a proof of concept at `cauce.0xc0.cc`, public behind its own
   sign-in and not indexed, deployed from `gitops`' `apps/cauce/prod`, one
   replica, and a staging at `cauce-staging.0xc0.cc` (0xc0-labs/workspace#321,
-  0xc0-labs/workspace#329);
+  0xc0-labs/workspace#329), whose own Zitadel answers at
+  `cauce-id-staging.0xc0.cc`, with nobody signing in through it yet
+  (0xc0-labs/workspace#332);
   each site's own Strapi, in `cms/` of its repo (`artistlabco.com`'s first;
   0xc0-labs/workspace#202). Every application repo carries the `app` topic.
 

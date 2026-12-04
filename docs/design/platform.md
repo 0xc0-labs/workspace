@@ -698,7 +698,9 @@ in Vault, `database` and `session`. A second instance of the image, its
 staging, runs from `apps/cauce/staging`, in the namespace `cauce-staging`, at
 `cauce-staging.0xc0.cc`, on its own database, `cauce-staging`, with its
 secrets at `apps/cauce-staging/` (2026-12-03; workspace#329;
-[delivery](delivery.md), [network](network.md)).
+[delivery](delivery.md), [network](network.md)). The identity provider of its
+people is Zitadel, one instance per environment, which staging already runs
+([below](#cauces-identity-provider); 2026-12-04; workspace#332).
 
 **Application repos carry the `app` topic** (operator decision,
 2026-10-09), set in `.github`'s `terraform.tfvars` with the others.
@@ -849,6 +851,96 @@ What the operator decided, on 2026-11-26:
   took a configuration that trusts nobody, and the issuer was added
   afterwards, which the API server reloads by itself and ignores if it is
   wrong, so a mistake in it is no outage.
+
+## Cauce's identity provider
+
+How the people of an application sign in to it, as it is since 2026-12-04
+(operator decisions; workspace#332). It is not how an operator gets in, which
+stays Cloudflare Access ([above](#access-for-operators)). Cauce's staging runs
+its own Zitadel, with a public name ([network](network.md)); production has no
+instance yet. Nobody signs in to Cauce through it yet: the application's own
+steps are open under workspace#332.
+
+**The provider is Zitadel, self-hosted in the cluster, and not Ory** (operator
+decision, 2026-12-04; workspace#332, on the reasons put to him on 2026-12-03).
+It runs in the cluster like the rest of the platform, its data in the org's own
+PostgreSQL and its secrets in the org's own Vault. Zitadel brings, in one
+service with one database, what an application with companies and their people
+needs: organizations, roles per project assigned to the users of each
+organization, its own sign-in pages with invitations and a second factor,
+clients and scopes, and one API for all of it, with a console besides. Ory gives
+the same only as three or four services to run, each with its own database,
+with no sign-in pages of its own, and with organizations and single sign-on per
+company in its paid version ([discarded](../discarded.md)). Matchmark's design
+had already planned on Zitadel
+([Identity and administration](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md#identity-and-administration)).
+
+**One instance per product and per environment, shared with nothing**
+(operator decision, 2026-12-04; workspace#332). Each has its own people, its
+own master key and its own database, so that an upgrade, a restore or a rotated
+key on one touches no other product and no other environment, and an upgrade
+is tried on staging's before production has an instance at all. One Zitadel
+for several products is [discarded](../discarded.md).
+
+**It lives in the application's own namespace and Argo CD Application,
+`cauce-staging`, and not in one of its own** (operator decision, 2026-12-04;
+workspace#332). The application's setup Job mounts a Secret that the instance
+writes at its first start, and a Secret does not cross namespaces. Its recipe
+is in `gitops`, `apps/cauce/base/zitadel`, which every instance shares, with
+one directory per environment, `apps/cauce/staging/zitadel` for staging: an
+environment gets an instance by including its own, and production includes
+none.
+
+**Its database is one more on the shared PostgreSQL**, with a role of its own,
+and the nightly dumps cover it like every application's. **The master key is
+the one thing a dump cannot restore**: Zitadel encrypts what it stores with it,
+the dump holds the data and not the key, and a restore with another key leaves
+an instance that cannot decrypt its own keys. The key is the operator's to
+write: the instance reads it from Vault, and a second copy is kept outside the
+cluster, as `vault`'s
+[README](https://github.com/0xc0-labs/vault/blob/main/README.md#secrets-the-standard)
+asks ([secrets](secrets.md)).
+
+**There is no Terraform for its configuration** (operator decision,
+2026-12-04; workspace#332): «nada de Terraform para esto». The application
+configures what is its own in Zitadel through Zitadel's API, in a setup step
+that can run again and again, and the application's own administration manages
+organizations, users and roles. What the product's people change while it runs
+is the application's to manage, not an OpenTofu root's. Terraform for it is
+[discarded](../discarded.md). The two credentials Zitadel generates for that
+step are written to Vault by the Job itself, an exception to the operator
+writing every value ([secrets](secrets.md)).
+
+**Sign-in is on Zitadel's own pages, with the product's branding, and a second
+factor is mandatory** (operator decisions, 2026-12-04; workspace#332). The
+pages, the passwords and the second factor are Zitadel's, so that the
+application writes none of them.
+
+**Its pin is the instance's own, and a rollback is a restore** (operator
+decision, 2026-12-04; workspace#332). The images, each by tag and digest, and
+the chart's version live in the instance's own recipe, outside the pin of the
+application's images and its `release` that the promoter reads: nothing
+promotes it, and the operator moves it by a pull request of its own. An
+upgrade is tried on staging first. Zitadel migrates its schema forward at each
+start and does not undo it, so an older version cannot run on a database a
+newer one has touched: **a rollback is a restore of the dump, with the version
+it was made with, never a downgrade**.
+
+**Its mail goes through Resend, from an address on `0xc0.cc`** (operator
+decision, 2026-12-04; workspace#332). Resend is already the org's mail
+provider and `0xc0.cc` is already verified there, and a person's sign-in mail
+is the platform's own, which leaves from `0xc0.cc` (email, above), not a
+site's.
+
+**Before production, the operator reviews Zitadel's licence, AGPL, with a
+lawyer** (2026-12-04; workspace#332). The review is his, and it is open: until
+it is done, production gets no instance.
+
+How the instance is built and operated, its secrets and its first start are
+`gitops`' own, in its
+[`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#identity);
+the Vault side is `vault`'s
+[README](https://github.com/0xc0-labs/vault/blob/main/README.md#secrets-the-standard).
 
 ## The admin, for the people who edit
 
