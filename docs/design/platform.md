@@ -862,14 +862,18 @@ instance yet. Nobody signs in to Cauce through it yet: the application's own
 steps are open under workspace#332.
 
 **The provider is Zitadel, self-hosted in the cluster, and not Ory** (operator
-decision, 2026-12-04; workspace#332). It runs in the cluster like the rest of
-the platform, its data in the org's own PostgreSQL and its secrets in the org's
-own Vault. The comparison that put Zitadel ahead of Ory is the one made for
-Matchmark, in its
-[Identity and administration](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md#identity-and-administration):
-Zitadel's organizations are native and nothing it needs is paid in the
-self-hosted version, where Ory's organizations, single sign-on per company and
-SCIM need a paid licence ([discarded](../discarded.md)).
+decision, 2026-12-04; workspace#332, on the reasons put to him on 2026-12-03).
+It runs in the cluster like the rest of the platform, its data in the org's own
+PostgreSQL and its secrets in the org's own Vault. Zitadel brings, in one
+service with one database, what an application with companies and their people
+needs: organizations, roles per project assigned to the users of each
+organization, its own sign-in pages with invitations and a second factor,
+clients and scopes, and one API for all of it, with a console besides. Ory gives
+the same only as three or four services to run, each with its own database,
+with no sign-in pages of its own, and with organizations and single sign-on per
+company in its paid version ([discarded](../discarded.md)). Matchmark's design
+had already planned on Zitadel
+([Identity and administration](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md#identity-and-administration)).
 
 **One instance per product and per environment, shared with nothing**
 (operator decision, 2026-12-04; workspace#332). Each has its own people, its
@@ -891,8 +895,11 @@ none.
 and the nightly dumps cover it like every application's. **The master key is
 the one thing a dump cannot restore**: Zitadel encrypts what it stores with it,
 the dump holds the data and not the key, and a restore with another key leaves
-an instance that cannot decrypt its own keys. The key lives in Vault alone
-([secrets](secrets.md)).
+an instance that cannot decrypt its own keys. The key is the operator's to
+write: the instance reads it from Vault, and a second copy is kept outside the
+cluster, as `vault`'s
+[README](https://github.com/0xc0-labs/vault/blob/main/README.md#secrets-the-standard)
+asks ([secrets](secrets.md)).
 
 **There is no Terraform for its configuration** (operator decision,
 2026-12-04; workspace#332): «nada de Terraform para esto». The application
