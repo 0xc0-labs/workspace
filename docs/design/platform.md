@@ -940,6 +940,39 @@ is the application's to manage, not an OpenTofu root's. Terraform for it is
 step are written to Vault by the Job itself, an exception to the operator
 writing every value ([secrets](secrets.md)).
 
+**An instance has one path of configuration: a seed that holds the minimum to
+start safely, and the setup step that keeps everything else** (operator
+decision, 2026-12-04; workspace#332). The seed is the provider's first-instance
+settings, which it reads once, when the instance is first made, and never
+again. It holds what the setup step needs to get in and what must hold from the
+first second: the instance and its first organization, the break-glass owner,
+the bootstrap machine user with its key, and the two closures of registration,
+no self-registration and no public organizations. The setup step is the
+application's own Job, run on every deploy, and it keeps everything else of the
+instance: the project, its roles and its application, the staff organization
+and its first administrator, the sign-in rules and the branding, and the mail
+provider with its credentials. It finds what exists, makes what is missing,
+changes only what differs and writes nothing when the instance is already as
+its configuration says; it also checks what the seed set and puts it back if it
+was changed. **A live change goes through a deploy**: a new key for the mail is
+a new value in Vault and a deploy. **An instance is never made again to change
+it**, and the console is for looking and for emergencies.
+
+The reason is what staging showed: its instance was made with a mail provider
+that had no credentials, because the provider's release reads them from a
+place its own example configuration does not show, and what the seed sets is
+read once, so the only repairs were the console, by hand, or making the
+instance again. The operator would not take the second as a way of working,
+because it «puede ser un precedente para el futuro… y es peligroso». Asked what
+should be done instead, he took up the orchestrator's proposal in its own
+words, «lo coherente sería que la semilla creara solo lo mínimo para arrancar y
+que todo lo demás, SMTP incluido, lo mantuviera el Job. Así habría una sola
+vía, que además sirve para cambios en vivo», and added his own: «habría que ver
+esto, sí, para que sea escalable y mantenible». It replaces the mail provider
+and the rule on its sender's domain being part of the first-instance settings.
+The seed's recipe is `gitops`' own, in its
+[`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance).
+
 **Sign-in is on Zitadel's own pages, with the product's branding, and a second
 factor is mandatory** (operator decisions, 2026-12-04; workspace#332). The
 pages, the passwords and the second factor are Zitadel's, so that the
