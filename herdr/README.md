@@ -576,13 +576,15 @@ points to.
 ## Models
 
 Herdr passes no model flag. Each repo's committed `.claude/settings.json`
-decides its sessions' model: Opus at xhigh effort, compacting at 200k tokens,
-for the workspace's orchestrator; Sonnet at medium effort for every repo's
-sessions, and Sonnet for their subagents. A session started by Herdr, the
-autopilot or by hand, on any machine, runs the same, whatever the user's own
-settings say. Every session had run Opus with the 1M context and burned the
-plan's usage (operator decisions, 2026-10-12; workspace#145). A running
-session keeps its model until it ends.
+decides its sessions' model: Opus at xhigh effort for the workspace's
+orchestrator; Sonnet at medium effort for every repo's sessions, and Sonnet
+for their subagents. A session started by Herdr, the autopilot or by hand, on
+any machine, runs the same, whatever the user's own settings say. Every
+session had run Opus with the 1M context and burned the plan's usage
+(operator decisions, 2026-10-12; workspace#145). No session sets a compact
+window of its own: each compacts where Claude Code does by default (operator
+decision, 2026-12-04; workspace#333). A running session keeps its model until
+it ends.
 
 The one exception is a session the autopilot starts for an issue whose board
 item sets `Model` or `Effort`: those two settings, from a file of the session's
