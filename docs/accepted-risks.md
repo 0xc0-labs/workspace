@@ -206,3 +206,35 @@ explicit decision from the operator.
   credential and the key being rotated or removed. The detail is in `gitops`'
   [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
   section "The first instance".
+- Cauce's API reaches its identity provider over plain HTTP inside the cluster
+  (accepted on 2026-12-04; workspace#332): the API carries no TLS stack, so
+  it reads the provider's signing keys and calls the provider at the Service's
+  address, `http://zitadel.<namespace>.svc.cluster.local:8080`, sending the
+  public issuer's name as `Host`; the provider is the application's own
+  Zitadel, in the application's namespace. Whoever could place itself on that
+  path inside the cluster could give the API signing keys of its own, and
+  with them sessions. What limits it is that the namespace's network policies
+  admit only the application's pods to the provider's port and the provider
+  answers only them on it (`cauce-to-zitadel` and `zitadel-from-cauce`, in
+  `gitops`' `apps/cauce/staging/zitadel`); that the traffic stays inside the
+  cluster's network; and that a token's issuer is still checked against the
+  public address. What ends it is the API gaining a TLS stack, or the cluster
+  encrypting the traffic between its pods. The detail is in `gitops`'
+  [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#from-inside-the-cluster),
+  section "From inside the cluster".
+- A library with a known timing side channel signs in Cauce's identity setup
+  (accepted on 2026-12-04; workspace#332): the advisory
+  [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html),
+  a timing side channel in the `rsa` crate's private-key operations with no
+  fixed release, reaches Cauce's API through the library it reads and writes
+  tokens with. Until now the API only verified signatures, which the advisory
+  does not concern; its identity setup step now signs one assertion per run
+  with the provider's bootstrap key. An observer able to make that step sign
+  many inputs and time each could learn the key. What limits it is that the
+  step is a Job that runs for seconds, listens on nothing, and signs a single
+  assertion per run with a key it already holds, so nobody can ask it to sign
+  or time it from outside. What ends it is a release of the library that fixes
+  the advisory, or a signer of constant time in its place. The key and the Job
+  that mounts it are in `gitops`'
+  [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
+  section "The first instance".
