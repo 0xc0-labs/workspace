@@ -863,7 +863,7 @@ steps are open under workspace#332.
 
 **The provider is Zitadel, self-hosted in the cluster, and not Ory** (operator
 decision, 2026-12-04; workspace#332). It runs in the cluster like the rest of
-the platform, its data in the org's own PostgreSQL and its keys in the org's
+the platform, its data in the org's own PostgreSQL and its secrets in the org's
 own Vault. The comparison that put Zitadel ahead of Ory is the one made for
 Matchmark, in its
 [Identity and administration](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md#identity-and-administration):
@@ -900,8 +900,9 @@ configures what is its own in Zitadel through Zitadel's API, in a setup step
 that can run again and again, and the application's own administration manages
 organizations, users and roles. What the product's people change while it runs
 is the application's to manage, not an OpenTofu root's. Terraform for it is
-[discarded](../discarded.md). The credentials that setup step generates are the
-one secret the operator does not write ([secrets](secrets.md)).
+[discarded](../discarded.md). The two credentials Zitadel generates for that
+step are written to Vault by the Job itself, an exception to the operator
+writing every value ([secrets](secrets.md)).
 
 **Sign-in is on Zitadel's own pages, with the product's branding, and a second
 factor is mandatory** (operator decisions, 2026-12-04; workspace#332). The
