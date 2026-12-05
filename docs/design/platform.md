@@ -973,6 +973,35 @@ and the rule on its sender's domain being part of the first-instance settings.
 The seed's recipe is `gitops`' own, in its
 [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance).
 
+**Where an environment has its instance, the provider is a required dependency
+of the application** (operator decision, 2026-12-05; 0xc0-labs/gitops#945):
+«no entiendo, Zitadel es una dependencia necesaria, si no funciona, Cauce
+tampoco». Three things follow. **The application's pieces cannot start without
+the provider's settings**: each reads them from references that are not
+optional, so a pod without them does not start and Kubernetes says which one is
+missing, and no piece runs there with the provider quietly off. **A deploy
+follows the dependency**: the application's migration first, since the setup
+step writes the first administrator into the application's tables, then the
+instance, then the identity setup step, and only then the application's pieces.
+A deploy whose instance or setup fails does not roll the application's new
+version, and the version before keeps serving. **A running application does not
+fall with the instance**: the sessions are the application's own, so no piece's
+readiness waits on the instance, whoever is signed in keeps working, and only a
+new sign-in fails, with a message that says so. An environment that includes no
+instance, production for now, has none of this and renders as it did.
+
+The orchestrator had asked for the settings to be optional, so that the pieces
+would start with the provider off while the credentials did not yet exist. The
+operator refused it: a piece that runs where nobody can sign in, with nothing
+saying so, is worse than one that does not start, and the first deploy of an
+environment is solved by the order of the deploy, not by leniency. It reverses
+the rule of 0xc0-labs/gitops#898, that a failure of the instance never held the
+application's delivery, which held while the instance was an addition under
+trial and the application had to keep taking its release candidates. The
+decision keeps a distinction: a missing setting stops a piece before it
+serves, and an instance that goes down while the application runs takes
+nobody out of a session they already hold.
+
 **Sign-in is on Zitadel's own pages, with the product's branding, and a second
 factor is mandatory** (operator decisions, 2026-12-04; workspace#332). The
 pages, the passwords and the second factor are Zitadel's, so that the
