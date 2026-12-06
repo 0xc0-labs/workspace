@@ -10,7 +10,10 @@ tab and worktree, and turns itself off when nothing is left
 `bin/autopilot start <repo>` after it sets issues Ready. Both run in Herdr's
 terminal app (the TUI) or in its desktop app, whichever is in use (Which front
 end, below). In the TUI the keys are two plugin actions, each opening a
-popup; in the app they are one popup with both (The picker in the app, below).
+popup; in the app they are one popup with both (The picker in the app, below). With a machine named in
+`herdr/machine.local.conf`, the same keys start and find the sessions and the
+autopilots on that machine, and the app's window shows them (Sessions on
+another machine, below).
 
 Herdr also runs one third-party plugin the workspace installs, the file
 viewer (File viewer, below).
@@ -211,6 +214,10 @@ one in any front end is closed, and `start` starts a new one in the front end
 picked. With only the TUI in use nothing changes: the same calls to `herdr`,
 the same lines.
 
+With a machine named (Sessions on another machine, below), `start` puts the
+loop on that machine's core, where it runs `run` itself with the core alone,
+and `run` is not run from the computer that names it. `prepare` stays local.
+
 ### The autopilot in the app
 
 The pilot's loop, and each session it starts, are terminals of the app's core,
@@ -369,19 +376,31 @@ it (Autopilot, above), picked by the first rule that applies:
 
 1. The one asked for: `--frontend tui|app`, or `OXC0_HERDR_FRONTEND=tui|app`.
    The option wins over the variable.
-2. The one the script is launched from: a terminal of the app has
+2. The app, when a machine is named in `herdr/machine.local.conf`: its
+   sessions are terminals of that machine's core, which only the app's
+   backend runs (Sessions on another machine, below). The TUI asked for by
+   rule 1 then ends with a message, and never starts a session here in its
+   place.
+3. The one the script is launched from: a terminal of the app has
    `HC_TERMINAL_ID`; whatever the TUI starts has `HERDR_ENV=1`, a pane as much
    as a plugin's popup. `HERDR_PANE_ID` does not tell: the TUI starts a popup
    without it, and `bin/pick` runs `open-session` from one. With both set, the
    TUI: its server hands its own environment to what it starts, so one
    started from a terminal of the app has both, while the core gives its
    terminals no `HERDR*` variable.
-3. Outside both: the app if its window answers (`herdr-app status` exits 0),
-   otherwise the TUI.
+4. Outside both: the app if its window answers (`herdr-app status` exits 0);
+   else the app's core alone, when its socket accepts a connection and the
+   TUI's server does not answer (a machine that runs the core and has no
+   window, where `herdr` may be installed with no server running); otherwise
+   the TUI.
 
 A value that is neither `tui` nor `app`, or a front end whose programs are not
-in `PATH` (`herdr` for the TUI, `hc` and `herdr-app` for the app), ends with a
-message that says which.
+in `PATH` (`herdr` for the TUI, `hc` for the app), ends with a message that
+says which. `herdr-app` is not one of them: it is the window, and the app's
+front end works without it, with the core alone. What a script asks of the
+window, to name a space and a tab and to focus the session, is then not done,
+and the script says that the window was not there; that is not an error. The
+same goes for a window that is installed and not open.
 
 Before opening anything, it looks for the session in the front end picked and
 in every other that answers, and focuses it where it finds it, whichever
@@ -389,9 +408,10 @@ front end was picked. A front end answers when its server does, and the
 question never starts a server that is not running:
 
 - TUI: `herdr status server` reports the server's status, running or not.
-- The app's window, which the rule's third row and focusing use:
-  `herdr-app status` exits 0.
-- The app's core, which looking a session up uses: whether its socket accepts
+- The app's window, which the rule's fourth row and focusing use:
+  `herdr-app status` exits 0, and a `herdr-app` that is not installed does not.
+- The app's core, which looking a session up and the rule's fourth row use:
+  whether its socket accepts
   a connection, closed at once, with no `hc` command. `hc server status` is
   not that question: on macOS and Linux it starts a core that is not running,
   and so does every `hc` command that asks. The socket is where `hc` looks for
@@ -573,6 +593,163 @@ above). To stop loading the mod, remove its link, `rm
 ~/.config/herdr-app/mods/0xc0-workspace`: the link only, not the folder it
 points to.
 
+## Sessions on another machine
+
+The operator's computer has 16 GB and is switched off at night, so the
+orchestrator's session, every repo's session and each repo's autopilot can run
+on a machine of his own instead, and be opened, focused and followed from the
+app's window here, with the same keys, the same names and the same autopilot
+(operator decision, 2026-12-06; workspace#350). The machine is `vm-dev-01`,
+reached by the SSH host of that name, made by hand and outside `infrastructure`.
+It holds the workspace, with every repo cloned, `mise`, Claude Code, `hc`, and
+no desktop app and no window. With no machine named, nothing here changes.
+
+A session is an `hc` terminal either way, so the machine only changes whose core
+runs it. `hc` on this computer talks to the core of every machine added to it:
+
+| | Here | With a machine named |
+|---|---|---|
+| A session or a loop is made by | `hc run` | `hc run --on <machine>`, answering `<machine>/t7` |
+| Its working directory | the repo's directory here | the same directory in the workspace there |
+| Its name and labels (Names; In the app) | `<name>`, `oxc0.space`, `oxc0.role`, `herdr.space`, `herdr.tab` | the same, written on the machine's core |
+| It is found by | `hc ls --label …` | the same: this computer's `hc ls` lists the machine's terminals under `<machine>/`, and `hc ls` there lists them bare |
+| The window calls its space and tab | `oxc0-<name>` | `<machine>/oxc0-<name>` |
+
+### The setting
+
+One file in this checkout, `herdr/machine.local.conf`, that git ignores and each
+computer has by itself, as `mise.local.toml`. It holds one line: the machine as
+`hc machine ls` names it, and the workspace's absolute path there.
+
+```
+# the machine the sessions run on, and where the workspace is on it
+vm-dev-01  /home/ops/git/github/0xc0-homelab/workspace
+```
+
+It is a file, and not a variable, because the desktop app's mod runs the scripts
+with the login environment alone (The picker in the app) and the TUI's plugin
+with whatever started its server: only a file reaches them all. A file that
+exists and cannot be read as that one line ends every command with a message: a
+session meant for the machine is never started here instead. Without the file,
+or on the machine itself, where it is not there, nothing here is different.
+Removing it is the way back.
+
+### Adding the machine
+
+On this computer, once:
+
+```sh
+hc machine add vm-dev-01 --install --name vm-dev-01
+hc machine ls
+```
+
+`--install` copies `hc` there when it has none. `hc machine ls` says `connected`
+for it. What must be on the machine, once: the workspace at the path of the
+file, with `./bootstrap.sh` run from it (it clones every repo, installs the tools
+and the plugins, and prepares each repo for its sessions); Claude Code signed in,
+with `claude` and `/login`, since a session needs its own sign-in and no
+credential is copied from here; and `gh` signed in, which the autopilot's reads
+of the board need. The machine's copy of `herdr/` is the one its loops run and
+restart on (Autopilot, above): a pull of `main` there is how a change to it
+arrives.
+
+### What the commands do
+
+With the file in place, the app's picker, the TUI's plugin and the two scripts
+behind them act on the machine:
+
+- `bin/open-session <dir>` finds the repo's session by its name, on the machine
+  first, and focuses it in the window; else it starts it there, in the repo's
+  directory there, as `hc run --on <machine> …`, then names its space and tab in
+  the window by the machine's ids, `<machine>/oxc0-<name>`, and focuses it. A
+  session found running on this computer, started before the file was
+  there, is focused too, not started twice; none is moved.
+- `bin/autopilot start`, `toggle` and `state` look for the repo's loop on the
+  machine and here, and `start` puts a loop there as `hc run --on <machine> … env
+  OXC0_HERDR_FRONTEND=app <workspace there>/herdr/bin/autopilot run <repo
+  there>`. The loop is the machine's own script on its own core, with the core
+  alone (Which front end), so it goes on when this computer is off; the sessions
+  it starts have the labels of any other, `herdr.space` and `herdr.tab` among
+  them, and the window here shows them as soon as it is open. `run` is not run
+  from here: it says where it runs and the line that prints a round there,
+  `hc exec --on <machine> '<workspace there>/herdr/bin/autopilot run <repo there>
+  --dry-run --frontend app'`. `prepare` stays local: it is what `bootstrap.sh`
+  runs on each computer.
+- The front end is always the app's, whatever started the script, the TUI's
+  plugin popups included. `--frontend tui`, or `OXC0_HERDR_FRONTEND=tui`, ends
+  with a message that names the file.
+
+Each command first asks `hc machine ls`, and says plainly when the machine does
+not answer: `vm-dev-01 does not answer (unreachable: …); nothing was started`,
+with `needs_login` or `connecting` as it says it, or that `hc` here does not have
+a machine of that name. A machine lost between that and `hc run` is the error
+`hc run` gives. In both, nothing is started here in its place, and `autopilot
+state` never says `off` for a loop it could not look for.
+
+### What the window shows
+
+The window keeps each machine's spaces apart from this computer's (`herdr-app
+ls` gives each space its `machine`, and its id and its tabs' ids start with the
+machine's name). A session opened by a script here is named at once, as it is on
+this computer. A session a loop on the machine starts has no window to name it
+there, so its tab shows as a number, and its space as its folder's name, until
+a `state`, `start` or `toggle` on that repo, the picker's own among them, names
+them as Names says: only those that still have the window's default name, so a
+tab or a space the operator renamed keeps its name. When `herdr-app` is not
+installed or the window is not open, `open-session` still starts the session
+and says so, with the `hc attach <machine>/<terminal>` that takes it over in
+the terminal you are in.
+
+### What does not work there
+
+- The TUI cannot show a machine's terminal: it is the other product, with no
+  view of the core's terminals (Which front end). With the file in place its
+  plugin starts and finds the sessions on the machine all the same, and says
+  that the window was not there; the session is then seen with `hc attach`, or
+  in the app's window.
+- The picker lists the repos cloned here, not those that only the machine has.
+- The file viewer, `bin/merge-current` and `bin/skill-usage` stay on this
+  computer: they read this checkout, its transcripts and `gh`.
+- A session on the machine reads the machine's files: its `mise`, its
+  `claude`, its plugins and its sign-in. Nothing of this computer's paths reaches
+  it.
+- Moving a session that runs here to the machine, and `herdr --remote`, which
+  works with none of this, are not done.
+
+### Checked
+
+On 2026-12-06 with `hc` 0.1.21 on both ends, `herdr-app` 0.1.16 here and Python
+3.13 on the machine, from this change's own checkout, whose `herdr/` files were
+copied to the machine's checkout for the trial and put back, with throw-away
+names:
+
+- `hc run --on` answers `vm-dev-01/tN`; `hc ls --label …`, `hc get`, `hc read`,
+  `hc kill`, `hc wait` and `hc rm` take that address from here; the terminal
+  has the repo's directory there as its working directory and the machine's own
+  `PATH`, with its `mise` and `claude`.
+- A terminal with `herdr.space` and `herdr.tab` labels made on the machine
+  appears in the window as the space and tab `vm-dev-01/<label>`, whether this
+  computer's `hc run --on` or the machine's own `hc run` made it, and
+  `space.rename`, `tab.rename` and `agent.focus` take those ids and the
+  address. The tab goes when its terminal ends.
+- `open-session` opened it, named its space and tab, and focused it; run again
+  it focused it and started no other. `autopilot start` put a loop on the
+  machine, `state` said `on`, a second `start` said it was on, `toggle` ended it
+  and `state` said `off`, and the loop's tab was named `autopilot`. A terminal
+  the machine's `hc` made, as its loop would, showed as the tab `2`, and the
+  next `state` named it.
+- The loop's own code ran on the machine with the core alone and no `herdr-app`:
+  `bin/autopilot --self-test`, `state` and `open-session --dry-run` there, and
+  `start` ran the real `run`, which went as far as cloning a repo that does not
+  exist. Claude Code is not signed in there yet, so a session ran a shell in its
+  place: it is the one thing not seen.
+- A name that `hc machine ls` does not have ended `autopilot state`, `start`,
+  `toggle` and `open-session` with the message above, and started nothing here.
+
+What no trial could do is switch the machine off: the answers of a machine that is
+`unreachable`, `needs_login` or `connecting`, and `hc run`'s error when it is lost,
+are stand-ins of the documented shape (`hc schema`, `MachineView`).
+
 ## Models
 
 Herdr passes no model flag. Each repo's committed `.claude/settings.json`
@@ -605,6 +782,10 @@ session by it.
 | `offby1.cc` | `offby1-cc` | `offby1-cc-27` |
 | `artistlabco.com` | `artistlabco-com` | `artistlabco-com-5` |
 | any other repo | its name | `gitops-19` |
+
+On a machine (Sessions on another machine) they are the same: `hc ls --all --json`
+and `hc read <name>` there find them as they do here, and from this computer a
+session on it is `<machine>/<name>`.
 
 ## File viewer
 
@@ -923,6 +1104,9 @@ the operator's machine. Four steps, and only the third ends anything:
 ```
 herdr-plugin.toml         the TUI's actions and their popups
 autopilot.conf            each repo's slots
+machine.local.conf        not in git: the machine the sessions run on and the
+                          workspace's path there, when one is named (Sessions
+                          on another machine)
 bin/open-picker           an action: opens a popup
 bin/pick                  the TUI's popups: the workspace and every repo cloned
                           in it; with --list, the list they show, for the app's
@@ -977,6 +1161,16 @@ a loop left as a shell, which takes restarting the core, the answer of `hc
 kill`, which the backend does not read, the window's list of commands and the
 errors. It also checks that a failed `hc get` or `hc read` says only its JSON
 `error` or its exit status, and that a live loop's terminal is `on` with the
-loop, `env` or nothing in front and `dead` with anything else. Both scripts
+loop, `env` or nothing in front and `dead` with anything else. It checks the
+app's front end where `herdr-app` is not installed (what it needs, the
+window that does not answer, the rule that takes the core alone) and, with a
+temporary `machine.local.conf` that is never the operator's, the setting and
+where a path is on the machine, the rule that picks the front end, the commands
+of the backend on the machine, `open-session`'s directory and the loop's command
+there, and a machine that does not answer; of those, the answers of `hc machine
+ls` with the machine connected, of `hc ls` and `hc run --on`, and of `herdr-app
+ls` for a machine's space were recorded on 2026-12-06 (workspace#350), and a
+machine that is not connected and `hc run`'s error when it is lost are
+stand-ins of the documented shape. Both scripts
 need `python3`, from the OS: they are written in it, with its standard library
 alone. The autopilot runs `gh` through mise, from the workspace's `mise.toml`.
