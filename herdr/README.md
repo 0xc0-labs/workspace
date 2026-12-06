@@ -53,11 +53,13 @@ Then, every minute, it:
 1. closes the tab of each session that printed its last line,
    `work-issue: done <repo>#<n>` or `work-issue: stopped <repo>#<n>: <reason>`,
    alone on its line (only whitespace and Claude Code's `⏺` bullet may come
-   before it; a sentence that quotes it does not count; `autopilot
-   --self-test` checks this), and of each session at rest whose issue is
-   closed, whatever its last line says: a session that paraphrased it
-   (`done` with a link to its pull request) would otherwise hold its slot
-   for ever (#274). The log says `its issue is closed`, which is when the
+   before it; a sentence that quotes it does not count; a panel Claude Code
+   draws beside the conversation does not matter, since a line is read only
+   up to the panel's border `│`, and the line inside the panel does not
+   count; `autopilot --self-test` checks this, #352), and of each session
+   at rest whose issue is closed, whatever its last line says: a session
+   that paraphrased it (`done` with a link to its pull request) would
+   otherwise hold its slot for ever (#274). The log says `its issue is closed`, which is when the
    issue is no longer among the repo's open issues in the board read below.
    A session that is working, or at rest with its issue open, is left.
    It removes a closed session's worktree if it has no uncommitted changes

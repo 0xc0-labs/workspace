@@ -211,7 +211,10 @@ def find_last_line(repo, n, screen):
     """The `done|stopped` line alone on a screen line, searched from the bottom."""
     pattern = re.compile(rf"(?:done {re.escape(repo)}#{n}|stopped {re.escape(repo)}#{n}: \S.*)")
     for line in reversed(screen.splitlines()):
-        text = line.strip().removeprefix("\u23fa").strip()
+        # Claude Code draws a panel beside the conversation in a wide terminal:
+        # its border is the first U+2502, and what follows is the panel's.
+        conversation = line.split("\u2502", 1)[0]
+        text = conversation.strip().removeprefix("\u23fa").strip()
         m = re.fullmatch(r"work-issue: (.+)", text)
         if m and pattern.fullmatch(m.group(1)):
             return m.group(1)
@@ -1647,6 +1650,7 @@ def self_test():
     # A machine this computer names is not for the tests to read.
     frontend.MACHINE_FILE = Path("/nonexistent-herdr/machine.local.conf")
     mention = "The `work-issue: done gitops#82` line also waits until then."
+    panel = "│ …the panel's text…"
     cases = [
         ("gitops", 82, "work-issue: done gitops#82", "done gitops#82"),
         ("gitops", 82, "  work-issue: done gitops#82  ", "done gitops#82"),
@@ -1660,6 +1664,14 @@ def self_test():
         ("gitops", 82, "work-issue: done gitops#8", None),
         ("gitops", 82, "work-issue: done other#82", None),
         ("gitops", 82, f"work-issue: done gitops#82\n{mention}\n> prompt", "done gitops#82"),
+        ("cauce", 309, f"  work-issue: done cauce#309{' ' * 37}{panel}", "done cauce#309"),
+        ("cauce", 309, f"⏺ work-issue: stopped cauce#309: no access{' ' * 9}{panel}", "stopped cauce#309: no access"),
+        ("cauce", 309, f"  Working on it{' ' * 30}{panel}\n  work-issue: done cauce#309 {panel}", "done cauce#309"),
+        ("cauce", 309, "  work-issue: done cauce#309", "done cauce#309"),
+        ("cauce", 309, f"  Working on it{' ' * 30}│ work-issue: done cauce#309", None),
+        ("cauce", 309, f"{' ' * 30}│ work-issue: done cauce#309", None),
+        ("cauce", 309, f"  I will print `work-issue: done cauce#309` when it is merged.   {panel}", None),
+        ("cauce", 309, f"  work-issue: done cauce#309 and more{' ' * 20}{panel}", None),
     ]
     failed = [c for c in cases if find_last_line(c[0], c[1], c[2]) != c[3]]
     for repo, n, screen, want in failed:
