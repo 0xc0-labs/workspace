@@ -51,6 +51,20 @@ mod in the app, one popup with both keys, where the TUI has two popups; the key
 that opens it is the operator's, in their own `keys.json`. How it is done:
 `herdr/README.md`.
 
+**The sessions can run on another machine** (operator decision, 2026-12-06;
+workspace#350). The operator's computer has 16 GB and is switched off at night,
+so the orchestrator's session, every repo's and each repo's autopilot can run on
+a machine of his own, `vm-dev-01`, made by hand and outside `infrastructure`,
+while he opens, focuses and follows them from the desktop app's window on his
+computer, with the same keys and names. A file of that computer's checkout, git
+ignored, names the machine and where the workspace is on it; with it the layer
+makes every terminal on that machine's core, which `hc` reaches over SSH, and
+the autopilot's loop runs there and goes on while his computer is off. Without
+the file nothing changes. The app's backend needs `hc` alone for it: `herdr-app`,
+the window, is optional, and what it would name or show is then not done and not
+an error. How it is done, and what does not work there:
+`herdr/README.md`, Sessions on another machine.
+
 **Repo sessions take their own work from the board.** One board for every
 repo, `artistlabco.com` included (`CLAUDE.md`, Tracking, has how an issue is
 filed). An issue turns **Ready** only with a complete contract and with what

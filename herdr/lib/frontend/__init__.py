@@ -23,7 +23,9 @@ import functools
 import importlib
 import inspect
 import os
+import re
 from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
 
 ENDED = "ended"      # no program runs in the session's terminal any more
 AT_REST = "at rest"  # idle or done
@@ -31,6 +33,8 @@ BUSY = "busy"
 
 FRONTENDS = ("tui", "app")
 FRONTEND_ENV = "OXC0_HERDR_FRONTEND"
+ROOT = Path(__file__).resolve().parents[3]
+MACHINE_FILE = ROOT / "herdr" / "machine.local.conf"
 
 OPERATIONS = []
 backend = None
@@ -48,6 +52,48 @@ class Worker:
     name: str
     tab: object
     session: object
+
+
+@dataclass
+class Machine:
+    """The machine the sessions run on: its name as `hc machine ls` has it,
+    and where the workspace is on it."""
+    name: str
+    workspace: PurePosixPath
+
+
+def machine():
+    """The machine named in `herdr/machine.local.conf` (README.md, Sessions on
+    another machine), or None when the file is not there. A file that cannot be
+    read as `<machine> <workspace path>` fails: a session meant for the machine
+    must never start here in its place."""
+    try:
+        lines = MACHINE_FILE.read_text().splitlines()
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise Failed(f"{MACHINE_FILE}: {e.strerror or e}") from None
+    fields = [line.split("#", 1)[0].split() for line in lines]
+    fields = [f for f in fields if f]
+    if len(fields) != 1 or len(fields[0]) != 2 or not fields[0][1].startswith("/") \
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", fields[0][0]):
+        raise Failed(f"{MACHINE_FILE} must hold one line, `<machine as hc machine ls names it> "
+                     "<absolute path of the workspace there>`")
+    return Machine(fields[0][0], PurePosixPath(os.path.normpath(fields[0][1])))
+
+
+def placed(path):
+    """Where the sessions of the front end in use see `path`, a directory of
+    this workspace or a file in it: itself, or the same place in the workspace
+    of the machine when one is named."""
+    target = machine()
+    if target is None:
+        return path
+    try:
+        relative = Path(path).relative_to(ROOT)
+    except ValueError:
+        raise Failed(f"{path} is not in the workspace, so it is not on {target.name}") from None
+    return target.workspace / PurePosixPath(*relative.parts)
 
 
 def operation(contract):
@@ -90,33 +136,51 @@ def ask(name, question):
     return getattr(load(name), question)()
 
 
+def running(ask, name):
+    """Whether the front end is installed and its server answers."""
+    return not ask(name, "missing") and bool(ask(name, "answers"))
+
+
 def choose(option=None, environ=None, ask=ask):
     """The front end to use, by the first rule that applies (README.md,
     Opening a session by hand):
 
       1. the one asked for: `option`, which is `--frontend`, or else the
          variable `OXC0_HERDR_FRONTEND`
-      2. the one `environ` says this runs in: whatever the TUI starts has
+      2. the app, when a machine is named: its sessions are terminals of the
+         core there, which only the app's backend runs
+      3. the one `environ` says this runs in: whatever the TUI starts has
          `HERDR_ENV=1`, a pane as much as a plugin's popup, and a terminal of
          the app has `HC_TERMINAL_ID`; with both, the TUI, since its server
          hands its own environment to what it starts and the app's core gives
          its terminals no `HERDR*` variable. `HERDR_PANE_ID` does not tell: the
          TUI starts a popup without it
-      3. the app if its window answers, otherwise the TUI
+      4. the app if its window answers; else the app's core alone, when it
+         answers and the TUI's server does not, which is a machine with no
+         window (README.md, Which front end); else the TUI
 
-    Fails when the one named is not a front end, or is not installed. `ask`
-    answers the backends' `missing` and `shows`, for a test to replace."""
+    Fails when the one named is not a front end, or is not installed, or is
+    the TUI while a machine is named. `ask` answers the backends' `missing`,
+    `answers` and `shows`, for a test to replace."""
     environ = os.environ if environ is None else environ
+    target = machine()
     if option or environ.get(FRONTEND_ENV):
         name, why = (option, "--frontend") if option else (environ[FRONTEND_ENV], f"${FRONTEND_ENV}")
         if name not in FRONTENDS:
             raise Failed(f"{why}: {name!r} is not a front end: use {' or '.join(FRONTENDS)}")
+        if target and name != "app":
+            raise Failed(f"{why}: the {name} front end cannot run sessions on {target.name}, "
+                         f"which {MACHINE_FILE.name} names: use app, or remove the file")
+    elif target:
+        name, why = "app", f"{MACHINE_FILE.name} names {target.name}"
     elif environ.get("HERDR_ENV") == "1":
         name, why = "tui", "this runs in something it started"
     elif environ.get("HC_TERMINAL_ID"):
         name, why = "app", "this runs in one of its terminals"
     elif not ask("app", "missing") and ask("app", "shows"):
         name, why = "app", "its window answers"
+    elif running(ask, "app") and not running(ask, "tui"):
+        name, why = "app", "its core answers, and the TUI's server does not"
     else:
         name, why = "tui", "the app's window does not answer"
     absent = ask(name, "missing")

@@ -27,6 +27,10 @@ runs in; else the app if its window answers, and the TUI if not (README.md,
 Which front end). `start`, `toggle` and `state` also look in every other front
 end that answers, and a repo never has two autopilots.
 
+With a machine named in herdr/machine.local.conf (README.md, Sessions on
+another machine), `start`, `toggle` and `state` act on that machine: the loop
+runs there, where `run` is started, and `run` itself is not run from here.
+
 Every minute, in the space of the front end in use named after the repo's
 session, it closes the tab of each session that printed its last line, or is at
 rest with its issue closed, and starts one session per free slot:
@@ -1228,10 +1232,420 @@ def frontend_cases():
     cases.extend(resting_cases())
     cases.extend(launch_cases())
     cases.extend(pilot_flow_cases())
+    cases.extend(core_alone_cases(app))
+    cases.extend(machine_cases(app))
+    return cases
+
+
+WORKSPACE_THERE = "/home/ops/git/github/0xc0-homelab/workspace"
+
+
+@contextlib.contextmanager
+def machine_named(text):
+    """`herdr/machine.local.conf` holding `text`, or no file when `text` is
+    None, for the length of the block: the operator's own is never read."""
+    with tempfile.TemporaryDirectory(prefix="oxc0-machine") as tmp:
+        path = Path(tmp) / "machine.local.conf"
+        if text is not None:
+            path.write_text(text)
+        saved = frontend.MACHINE_FILE
+        frontend.MACHINE_FILE = path
+        try:
+            yield path
+        finally:
+            frontend.MACHINE_FILE = saved
+
+
+def core_alone_cases(app):
+    """(what, got, want) for the app backend where `herdr-app` is not installed,
+    as on a machine that only runs the core (README.md, Which front end): the
+    window does not answer, which is not an error, and what the app backend
+    needs is `hc`. Nothing runs."""
+    cases = []
+    saved = app.HERDR_APP, app.HC
+    app.HERDR_APP = "oxc0-no-such-herdr-app"
+    try:
+        cases.append(("core alone: a program not in PATH is a command that failed, as a shell says it",
+                      app.call(app.HERDR_APP, "status").returncode, 127))
+        cases.append(("core alone: so the window does not answer", app.shows(), False))
+        app.HC = "sh"
+        cases.append(("core alone: the app front end needs hc alone", app.missing(), []))
+        cases.append(("core alone: and a terminal of the core is the app", outcome(frontend.choose, None, {"HC_TERMINAL_ID": "t2"}),
+                      "app"))
+        app.HC = "oxc0-no-such-hc"
+        cases.append(("core alone: without hc it says hc, and only hc",
+                      outcome(frontend.choose, None, {"HC_TERMINAL_ID": "t2"}),
+                      "failed: the app front end is not installed (this runs in one of its terminals): "
+                      "oxc0-no-such-hc not found in PATH"))
+    finally:
+        app.HERDR_APP, app.HC = saved
+    for what, args, want in [
+        ("no window, the core answers and the TUI's server does not: the core alone",
+         (None, {}, asks(core=("app",))), "app"),
+        ("no window, no TUI installed, the core answers: the core alone",
+         (None, {}, asks(installed=("app",), core=("app",))), "app"),
+        ("no window, both servers answer: the TUI, as before", (None, {}, asks(core=("app", "tui"))), "tui"),
+        ("no window, the TUI's server answers: the TUI, as before", (None, {}, asks(core=("tui",))), "tui"),
+        ("no window and no core: the TUI, as before", (None, {}, asks()), "tui"),
+        ("the window answers: the app, as before", (None, {}, asks(window=True, core=("app", "tui"))), "app"),
+    ]:
+        cases.append((f"core alone: rule: {what}", outcome(frontend.choose, *args), want))
+
+    def plays(what, recorded, action, ran, printed, result):
+        cases.append((f"core alone: {what}", play(app, recorded, action), (ran, printed, result)))
+
+    status = "herdr-app status"
+    no_window = {status: (127, "", "herdr-app: not found in PATH")}
+    session = ("hc run --bg --keep --rm --no-parent --no-notify --json --name gitops --cwd /ws/gitops "
+               "--label herdr.space=oxc0-gitops --label herdr.tab=oxc0-gitops "
+               "--label oxc0.space=gitops --label oxc0.role=session -- claude -n gitops /0xc0:work-issue")
+    worker = ("hc run --bg --keep --no-parent --no-notify --json --name gitops-19 --cwd /ws/gitops "
+              "--label herdr.space=oxc0-gitops --label herdr.tab=oxc0-gitops-19 "
+              "--label oxc0.space=gitops --label oxc0.role=worker --label oxc0.issue=19 "
+              "-- env OXC0_AUTOPILOT=1 claude -n gitops-19")
+    loop = ("hc run --bg --no-parent --no-notify --json --name gitops-autopilot --cwd /ws/gitops "
+            "--label herdr.space=oxc0-gitops --label herdr.tab=oxc0-gitops-autopilot "
+            "--label oxc0.space=gitops --label oxc0.role=autopilot "
+            "-- env OXC0_HERDR_FRONTEND=app /ws/herdr/bin/autopilot run /ws/gitops")
+    started = '{"address":"t9","agent":"claude","cwd":"/ws/gitops","name":"gitops","state":"live","turn":0}'
+    plays("a session opened by hand still starts, and says the window was not there",
+          {**no_window, session: (0, started)},
+          lambda: app.open_session("gitops", "/ws/gitops", ["-n", "gitops", "/0xc0:work-issue"]),
+          [status, session],
+          "gitops started as t9, and the app's window was not there to name or show it\n", None)
+    plays("a pilot's session still starts, with nothing to name",
+          {**no_window, worker: (0, started)},
+          lambda: app.start_session(app.find_space("gitops"), "gitops-19", "/ws/gitops", "claude -n gitops-19",
+                                    {"OXC0_AUTOPILOT": "1"}),
+          [status, worker], "", None)
+    plays("a pilot's loop still starts, with nothing to name", {**no_window, loop: (0, started)},
+          lambda: app.start_pilot("gitops", "/ws/gitops", "/ws/herdr/bin/autopilot run /ws/gitops"),
+          [status, loop], "", None)
+    plays("a session found is not shown, and it says so", no_window,
+          lambda: app.focus_session(app.Session("t9", "gitops")), [status],
+          "gitops runs as t9, and the app's window is not there to show it\n", None)
+    return cases
+
+
+def open_session_main():
+    """`main` of `bin/open-session`, which has no extension to import it by."""
+    path = ROOT / "herdr" / "bin" / "open-session"
+    module = types.ModuleType("open_session")
+    module.__file__ = str(path)
+    exec(compile(path.read_text(), str(path), "exec"), module.__dict__)
+    return module.main
+
+
+def machine_cases(app):
+    """(what, got, want) for a machine named in `herdr/machine.local.conf`
+    (README.md, Sessions on another machine): the setting, where a path is on the
+    machine, the rule that picks the front end, the app backend's commands, and
+    what `open-session` and `autopilot` ask of them. Nothing runs.
+
+    Recorded from the real programs on 2026-12-06 (`hc` 0.1.21, `herdr-app`
+    0.1.16, the machine `vm-dev-01`, 0xc0-labs/workspace#350): `hc machine ls`
+    with the machine connected, `hc ls` listing its terminal as `vm-dev-01/t4`,
+    the answer of `hc run --on`, and `herdr-app ls` showing a terminal of the
+    machine started with the `herdr.space` and `herdr.tab` labels as the space
+    and tab `vm-dev-01/oxc0-…`. Stand-ins of the documented shape, since they
+    take switching the machine off: a machine that is not connected, from
+    `hc schema`'s `MachineView` (`state` `unreachable`, `needs_login` or
+    `connecting`, with `why`), and `hc run`'s `unreachable` error, as `hc machine
+    add` answers it."""
+    cases, ran_lines = [], []
+    ws, m, root = WORKSPACE_THERE, f"vm-dev-01 {WORKSPACE_THERE}\n", frontend.ROOT
+
+    def setting(text):
+        with machine_named(text) as path:
+            got = outcome(frontend.machine)
+        if isinstance(got, str):
+            return got.replace(str(path), "<file>")
+        return got and (got.name, str(got.workspace))
+
+    one_line = ("failed: <file> must hold one line, `<machine as hc machine ls names it> "
+                "<absolute path of the workspace there>`")
+    for what, text, want in [
+        ("no file: none named", None, None),
+        ("a machine and a path", m, ("vm-dev-01", ws)),
+        ("comments, blank lines, tabs and a trailing slash", f"# where\n\n  vm-dev-01\t{ws}/  # mine\n",
+         ("vm-dev-01", ws)),
+        ("a machine named by a host with dots", f"dev.example.com {ws}\n", ("dev.example.com", ws)),
+        ("only comments", "# nothing yet\n", one_line),
+        ("an empty file", "", one_line),
+        ("a machine and no path", "vm-dev-01\n", one_line),
+        ("a relative path", "vm-dev-01 workspace\n", one_line),
+        ("a third field", f"vm-dev-01 {ws} extra\n", one_line),
+        ("two machines", f"vm-dev-01 {ws}\nother {ws}\n", one_line),
+        ("a name that hc would take for an option", f"-x {ws}\n", one_line),
+    ]:
+        cases.append((f"machine: the setting, {what}", setting(text), want))
+
+    def where(path):
+        got = outcome(frontend.placed, path)
+        return got if isinstance(got, str) else str(got)
+
+    with machine_named(m):
+        for what, path, want in [
+            ("the workspace", root, ws),
+            ("a repo", root / "gitops", f"{ws}/gitops"),
+            ("a file of a repo", root / "herdr" / "bin" / "autopilot", f"{ws}/herdr/bin/autopilot"),
+            ("a path outside the workspace", Path("/elsewhere/gitops"),
+             "failed: /elsewhere/gitops is not in the workspace, so it is not on vm-dev-01"),
+        ]:
+            cases.append((f"machine: where {what} is on it", where(path), want))
+    with machine_named(None):
+        here = root / "gitops"
+        cases.append(("machine: with none named a path is itself", frontend.placed(here) is here, True))
+
+    var = frontend.FRONTEND_ENV
+    refused = ("failed: {}: the tui front end cannot run sessions on vm-dev-01, "
+               "which machine.local.conf names: use app, or remove the file")
+    with machine_named(m):
+        for what, args, want in [
+            ("the TUI's environment would say the TUI", (None, {"HERDR_ENV": "1"}, asks(window=True)), "app"),
+            ("no window would say the TUI", (None, {}, asks()), "app"),
+            ("the app asked for", ("app", {}, asks()), "app"),
+            ("the TUI asked for with the option", ("tui", {}, asks()), refused.format("--frontend")),
+            ("the TUI asked for with the variable", (None, {var: "tui"}, asks()), refused.format(f"${var}")),
+            ("the app is not installed", (None, {}, asks(installed=("tui",))),
+             "failed: the app front end is not installed (machine.local.conf names vm-dev-01): "
+             "app-program not found in PATH"),
+        ]:
+            cases.append((f"machine: rule: {what}", outcome(frontend.choose, *args), want))
+
+    status, listing, machine_ls = "herdr-app status", "herdr-app commands", "hc machine ls --json"
+    host = {"host": "vm-dev-01", "id": "b4f4a20b04dac2a2f19385e665f039f7", "keeps_running_after_logout": True,
+            "logout_linger_user": "ops", "name": "vm-dev-01", "session": None, "target": "vm-dev-01",
+            "temporary": False, "version": "0.1.21", "via": False}
+
+    def machines(**fields):
+        return 0, json.dumps({"machines": [{**host, "state": "connected", **fields}]})
+
+    def terminals(*rows):
+        return 0, json.dumps({"hidden_finished": 0, "machines": [{"name": "vm-dev-01", "state": "connected"}],
+                              "terminals": list(rows)})
+
+    connected = machines()
+    pair = [{"name": "id", "required": True}, {"name": "name", "required": True}]
+    window = {status: (0, "{}"), listing: (0, json.dumps([
+        {"name": "space.rename", "args": pair, "about": ""},
+        {"name": "tab.rename", "args": pair, "about": ""},
+        {"name": "agent.focus", "args": [{"name": "terminal", "required": True}], "about": ""}]))}
+    ok = (0, '{"ok": true}')
+
+    def plays(what, recorded, action, ran, printed, result):
+        with machine_named(m):
+            got = play(app, recorded, action)
+        ran_lines.extend(got[0])
+        cases.append((f"machine: {what}", got, (ran, printed, result)))
+
+    remote = {"address": "vm-dev-01/t5", "agent": "claude-code", "cwd": f"{ws}/gitops", "name": "gitops",
+              "state": "live", "turn": 3}
+    here_row = {"address": "t9", "agent": "claude-code", "cwd": "/Users/op/gitops", "name": "gitops",
+                "state": "live", "turn": 3}
+    lookup = "hc ls --label oxc0.space=gitops --label oxc0.role=session --json"
+    found = app.Session("vm-dev-01/t5", "gitops")
+    plays("a session is found on the machine", {machine_ls: connected, lookup: terminals(remote)},
+          lambda: app.find_session("gitops"), [machine_ls, lookup], "", found)
+    plays("a session here and one there: the machine's first", {machine_ls: connected, lookup: terminals(here_row, remote)},
+          lambda: app.find_session("gitops"), [machine_ls, lookup],
+          "gitops: 2 sessions carry its labels (vm-dev-01/t5, t9); taking the first, vm-dev-01/t5\n", found)
+    plays("no session found on the machine", {machine_ls: connected, lookup: terminals()},
+          lambda: app.find_session("gitops"), [machine_ls, lookup], "", None)
+    unreachable = "failed: vm-dev-01 does not answer ({}); nothing was started"
+    for what, answer, said in [
+        ("unreachable", machines(state="unreachable", since_ms=1796557000000, why="the connection closed"),
+         unreachable.format("unreachable: the connection closed")),
+        ("that needs a login", machines(state="needs_login"), unreachable.format("needs_login")),
+        ("still connecting", machines(state="connecting"), unreachable.format("connecting")),
+        ("that hc has not got", (0, '{"machines":[]}'),
+         "failed: vm-dev-01 is not a machine of hc here (it has none); "
+         "`hc machine add <ssh host> --install --name vm-dev-01` adds it"),
+        ("when hc cannot say", (5, '{"error":{"kind":"unavailable","message":"no core running"}}'),
+         "failed: hc machine: unavailable: no core running"),
+    ]:
+        plays(f"a machine {what} is said before anything is looked up", {machine_ls: answer},
+              lambda: app.find_session("gitops"), [machine_ls], "", said)
+
+    by_hand = ["-n", "gitops", "/0xc0:work-issue"]
+    started = json.dumps({"address": "vm-dev-01/t5", "agent": "bash", "cwd": f"{ws}/gitops", "name": "gitops",
+                          "state": "live", "turn": 0})
+    start = (f"hc run --on vm-dev-01 --bg --keep --rm --no-parent --no-notify --json --name gitops --cwd {ws}/gitops "
+             "--label herdr.space=oxc0-gitops --label herdr.tab=oxc0-gitops "
+             "--label oxc0.space=gitops --label oxc0.role=session -- claude -n gitops /0xc0:work-issue")
+    space = "herdr-app do space.rename --id vm-dev-01/oxc0-gitops --name gitops"
+    tab = "herdr-app do tab.rename --id vm-dev-01/oxc0-gitops --name gitops"
+    focus = "herdr-app do agent.focus --terminal vm-dev-01/t5"
+
+    def open_(*more):
+        return lambda: app.open_session("gitops", f"{ws}/gitops", by_hand, *more)
+
+    plays("a session opens on the machine, and the window names and focuses it by the machine's ids",
+          {machine_ls: connected, **window, start: (0, started), space: ok, tab: ok, focus: ok}, open_(),
+          [machine_ls, status, listing, start, space, tab, focus], "", None)
+    plays("without a window it still starts, and says how to see it from here",
+          {machine_ls: connected, status: (127, "", "herdr-app: not found in PATH"), start: (0, started)}, open_(),
+          [machine_ls, status, start],
+          "gitops started as vm-dev-01/t5, and the app's window was not there to name or show it; "
+          "`hc attach vm-dev-01/t5` takes it over here\n", None)
+    plays("a dry run prints the commands it would run on the machine and runs none of them",
+          {machine_ls: connected, **window}, open_(True), [machine_ls, status, listing],
+          "\n".join([start, space, tab, "herdr-app do agent.focus --terminal '<new terminal>'"]) + "\n", None)
+    plays("a machine that does not answer starts nothing",
+          {machine_ls: machines(state="unreachable", why="the connection closed")}, open_(), [machine_ls], "",
+          unreachable.format("unreachable: the connection closed"))
+    plays("a machine lost between the check and the start says so, and starts nothing here",
+          {machine_ls: connected, **window,
+           start: (1, '{"error":{"kind":"unreachable","message":"cannot reach vm-dev-01: the connection closed"}}')},
+          open_(), [machine_ls, status, listing, start], "",
+          "failed: hc run: unreachable: cannot reach vm-dev-01: the connection closed")
+    plays("a session on the machine is focused by its address", {**window, focus: ok},
+          lambda: app.focus_session(found), [status, listing, focus], "", None)
+
+    started_loop = json.dumps({"address": "vm-dev-01/t7", "agent": "env", "cwd": ws,
+                               "name": "gitops-autopilot", "state": "live", "turn": 0})
+    loop = (f"hc run --on vm-dev-01 --bg --no-parent --no-notify --json --name gitops-autopilot --cwd {ws} "
+            "--label herdr.space=oxc0-gitops --label herdr.tab=oxc0-gitops-autopilot "
+            "--label oxc0.space=gitops --label oxc0.role=autopilot "
+            f"-- env OXC0_HERDR_FRONTEND=app {ws}/herdr/bin/autopilot run {ws}/gitops")
+    loop_tab = "herdr-app do tab.rename --id vm-dev-01/oxc0-gitops-autopilot --name autopilot"
+    plays("its loop starts on the machine, told the app front end, and is named by the window",
+          {machine_ls: connected, status: (0, "{}"), loop: (0, started_loop), space: ok, loop_tab: ok},
+          lambda: app.start_pilot("gitops", ws, f"{ws}/herdr/bin/autopilot run {ws}/gitops"),
+          [machine_ls, status, loop, space, loop_tab], "", None)
+
+    # The loop on the machine has no window to name what it starts.
+    live = "hc ls --label oxc0.space={} --json"
+    loops = "hc ls --all --label oxc0.space={} --label oxc0.role=autopilot --json"
+    loop_row = {"address": "vm-dev-01/t7", "agent": "env", "cwd": ws, "name": "gitops-autopilot",
+                "state": "live", "turn": 0}
+    elsewhere = {"id": "spe6c6b387debe534897b8b9ee255d992d", "name": "orchestrator", "folder": "/Users/op",
+                 "machine": None, "active": True,
+                 "tabs": [{"id": "tb67df81a74c612f5ea2a49d38848a3b09", "name": "orchestrator", "active": True,
+                           "settled": False, "terminals": []}]}
+
+    def seen(repo, folder, name, *tabs):
+        shown = {"id": f"vm-dev-01/oxc0-{repo}", "name": name, "folder": f"{ws}/{folder}", "machine": "vm-dev-01",
+                 "active": False,
+                 "tabs": [{"id": f"vm-dev-01/oxc0-{tab_id}", "name": label, "active": False, "settled": False,
+                           "terminals": []} for tab_id, label in tabs]}
+        return 0, json.dumps({"spaces": [elsewhere, shown]})
+
+    herdr_ls = "herdr-app ls"
+    rename_19 = "herdr-app do tab.rename --id vm-dev-01/oxc0-gitops-19 --name gitops-19"
+    pilot_tab = app.Tab("vm-dev-01/t7", "gitops-autopilot", True)
+    plays("a pilot on the machine is found, and the tabs its loop could not name are named from here",
+          {machine_ls: connected, live.format("gitops"): terminals(loop_row), status: (0, "{}"),
+           herdr_ls: seen("gitops", "gitops", "gitops", ("gitops-autopilot", "autopilot"), ("gitops-19", "1"),
+                          ("gitops-20", "gitops-20")),
+           rename_19: ok, loops.format("gitops"): terminals(loop_row)},
+          lambda: app.pilot("gitops"),
+          [machine_ls, live.format("gitops"), status, herdr_ls, rename_19, loops.format("gitops")], "", pilot_tab)
+    plays("a space the window called after its folder is named after the repo",
+          {machine_ls: connected, live.format("offby1-cc"): terminals(loop_row), status: (0, "{}"),
+           herdr_ls: seen("offby1-cc", "offby1.cc", "offby1.cc", ("offby1-cc", "1")),
+           "herdr-app do space.rename --id vm-dev-01/oxc0-offby1-cc --name offby1-cc": ok,
+           "herdr-app do tab.rename --id vm-dev-01/oxc0-offby1-cc --name offby1-cc": ok,
+           loops.format("offby1-cc"): terminals()},
+          lambda: app.pilot("offby1-cc"),
+          [machine_ls, live.format("offby1-cc"), status, herdr_ls,
+           "herdr-app do space.rename --id vm-dev-01/oxc0-offby1-cc --name offby1-cc",
+           "herdr-app do tab.rename --id vm-dev-01/oxc0-offby1-cc --name offby1-cc", loops.format("offby1-cc")],
+          "", None)
+    plays("what the operator named is left alone",
+          {machine_ls: connected, live.format("gitops"): terminals(loop_row), status: (0, "{}"),
+           herdr_ls: seen("gitops", "gitops", "my gitops", ("gitops-19", "review")),
+           loops.format("gitops"): terminals(loop_row)},
+          lambda: app.pilot("gitops"),
+          [machine_ls, live.format("gitops"), status, herdr_ls, loops.format("gitops")], "", pilot_tab)
+    plays("with nothing running there the window is not asked",
+          {machine_ls: connected, live.format("gitops"): terminals(), loops.format("gitops"): terminals()},
+          lambda: app.pilot("gitops"), [machine_ls, live.format("gitops"), loops.format("gitops")], "", None)
+    plays("without a window the pilot is found all the same",
+          {machine_ls: connected, live.format("gitops"): terminals(loop_row),
+           status: (127, "", "herdr-app: not found in PATH"), loops.format("gitops"): terminals(loop_row)},
+          lambda: app.pilot("gitops"),
+          [machine_ls, live.format("gitops"), status, loops.format("gitops")], "", pilot_tab)
+    plays("a window that answers what is not its list changes nothing",
+          {machine_ls: connected, live.format("gitops"): terminals(loop_row), status: (0, "{}"),
+           herdr_ls: (0, "{}"), loops.format("gitops"): terminals(loop_row)},
+          lambda: app.pilot("gitops"),
+          [machine_ls, live.format("gitops"), status, herdr_ls, loops.format("gitops")], "", pilot_tab)
+    plays("a loop on the machine ends by its address",
+          {"hc kill vm-dev-01/t7": (0, "{}"), "hc wait vm-dev-01/t7 --timeout 10 --json": (0, '{"ended":true}'),
+           "hc rm vm-dev-01/t7": (0, '{"removed":"vm-dev-01/t7"}')},
+          lambda: app.close_tab(pilot_tab),
+          ["hc kill vm-dev-01/t7", "hc wait vm-dev-01/t7 --timeout 10 --json", "hc rm vm-dev-01/t7"], "", None)
+
+    never = re.compile(r"^hc (send|keys|attach|label|server)\b|--force")
+    cases.append(("machine: the app backend never sends, presses keys, attaches, labels, touches the server or forces",
+                  [line for line in ran_lines if never.search(line)], []))
+    cases.append(("machine: and runs hc get only for one terminal of the machine, as JSON",
+                  [line for line in ran_lines if line.startswith("hc get")
+                   and not re.fullmatch(r"hc get vm-dev-01/t\d+ --json", line)], []))
+
+    # What the scripts ask of it.
+    launched = []
+    saved = frontend.backend
+    frontend.backend = types.SimpleNamespace(
+        start_pilot=lambda name, directory, command: launched.append((name, directory, command)))
+    try:
+        for what, text, d, want in [
+            ("on the machine", m, root / "gitops",
+             ("gitops", ws, f"{ws}/herdr/bin/autopilot run {ws}/gitops")),
+            ("here", None, root / "herdr",
+             ("herdr", str(root / "herdr"), f"{shlex.quote(str(SCRIPT))} run {shlex.quote(str(root / 'herdr'))}")),
+        ]:
+            with machine_named(text), contextlib.redirect_stdout(io.StringIO()):
+                turn_on(d)
+            cases.append((f"machine: the autopilot starts its loop {what}", launched[-1], want))
+    finally:
+        frontend.backend = saved
+
+    def asked(argv):
+        try:
+            return outcome(main, argv)
+        except SystemExit as e:
+            return str(e.code)
+
+    with machine_named(m):
+        cases.append(("machine: the loop is not run from here",
+                      asked(["run", "gitops", "--dry-run"]),
+                      "autopilot: run: the loop runs on vm-dev-01, where `start` puts it; a round to look at is "
+                      f"`hc exec --on vm-dev-01 '{ws}/herdr/bin/autopilot run {ws}/gitops --dry-run --frontend app'`"))
+        cases.append(("machine: the autopilot does not take the TUI", asked(["state", "gitops", "--frontend", "tui"]),
+                      refused.format("--frontend")))
+
+    opened = []
+    stand_in = types.SimpleNamespace(
+        missing=lambda: [], answers=lambda: False, shows=lambda: False,
+        find_session=lambda name: None, focus_session=lambda session: None,
+        open_session=lambda name, directory, args, dry=False: opened.append((name, str(directory), args, dry)))
+    saved = frontend.load, frontend.backend
+    frontend.load = lambda name: stand_in
+    try:
+        open_main = open_session_main()
+        for what, text, target, want in [
+            ("a repo's session, on the machine", m, root / "herdr",
+             ("herdr", f"{ws}/herdr", ["-n", "herdr", "/0xc0:work-issue"], False)),
+            ("the orchestrator's, on the machine", m, root, ("orchestrator", ws, ["-n", "orchestrator"], False)),
+            ("a dry run, on the machine", m, root / "herdr",
+             ("herdr", f"{ws}/herdr", ["-n", "herdr", "/0xc0:work-issue"], True)),
+            ("a repo's session, here", None, root / "herdr",
+             ("herdr", str(root / "herdr"), ["-n", "herdr", "/0xc0:work-issue"], False)),
+        ]:
+            opened.clear()
+            with machine_named(text), contextlib.redirect_stdout(io.StringIO()):
+                outcome(open_main, [str(target), *(["--dry-run"] if want[3] else [])])
+            cases.append((f"machine: open-session opens {what}", list(opened), [want]))
+    finally:
+        frontend.load, frontend.backend = saved
     return cases
 
 
 def self_test():
+    # A machine this computer names is not for the tests to read.
+    frontend.MACHINE_FILE = Path("/nonexistent-herdr/machine.local.conf")
     mention = "The `work-issue: done gitops#82` line also waits until then."
     cases = [
         ("gitops", 82, "work-issue: done gitops#82", "done gitops#82"),
@@ -1840,8 +2254,9 @@ def start(d, picked, ask=frontend.ask):
 
 def turn_on(d):
     repo, name = d.name, session_name(d.name)
-    command = f"{shlex.quote(str(Path(__file__).resolve()))} run {shlex.quote(str(d))}"
-    cwd = str(d if d.is_dir() else ROOT)  # run clones a repo that is not here yet
+    command = f"{shlex.quote(str(frontend.placed(SCRIPT)))} run {shlex.quote(str(frontend.placed(d)))}"
+    # run clones a repo that is not here yet, and one that is not on the machine yet
+    cwd = str(frontend.placed(ROOT) if frontend.machine() else d if d.is_dir() else ROOT)
     frontend.start_pilot(name, cwd, command)
     print(f"{repo}: autopilot on")
 
@@ -1859,6 +2274,11 @@ def main(argv):
         prepare(d)
         return
     dry, asked = options(argv[0], argv[2:])
+    target = frontend.machine()
+    if argv[0] == "run" and target:
+        sys.exit(f"autopilot: run: the loop runs on {target.name}, where `start` puts it; "
+                 f"a round to look at is `hc exec --on {target.name} '{frontend.placed(SCRIPT)} run "
+                 f"{frontend.placed(d)} --dry-run --frontend app'`")
     picked = frontend.choose(asked)
     if argv[0] == "run":
         frontend.use(picked)

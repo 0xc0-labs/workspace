@@ -2,7 +2,11 @@
 every terminal it shows. A session, a pilot's session and a pilot's loop are
 core terminals, made and found with `hc` by the labels of README.md (In the
 app); the window, which only names and focuses them, is driven with
-`herdr-app`. No other file runs `hc` or `herdr-app`.
+`herdr-app`, which is optional: where it is not installed, or its window is not
+open, the terminals run all the same. With a machine named (README.md,
+Sessions on another machine) the terminals are made on that machine's core, and
+the window, on this computer, shows them. No other file runs `hc` or
+`herdr-app`.
 
 Nothing here types into a terminal: no `hc send`, `hc keys` or `hc attach`, and
 nothing with `--force`. A terminal's screen is its whole text, so `hc get`'s is
@@ -17,9 +21,9 @@ import socket
 import subprocess
 import time
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from . import AT_REST, BUSY, ENDED, FRONTEND_ENV, Failed, Worker
+from . import AT_REST, BUSY, ENDED, FRONTEND_ENV, Failed, Worker, machine
 
 HC = "hc"
 HERDR_APP = "herdr-app"
@@ -56,7 +60,13 @@ class Tab:
 
 
 def call(*command):
-    return subprocess.run(command, capture_output=True, text=True)
+    """The command's result. A program that is not in PATH is a command that
+    failed with status 127, as a shell says it: `herdr-app` is not always
+    there (README.md, Which front end)."""
+    try:
+        return subprocess.run(command, capture_output=True, text=True)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(command, 127, "", f"{command[0]}: not found in PATH")
 
 
 def explain(p, private=False):
@@ -101,7 +111,9 @@ def show(command):
 
 
 def missing():
-    return [program for program in (HC, HERDR_APP) if shutil.which(program) is None]
+    """`hc` is all the app's backend needs: without `herdr-app` there is no
+    window to name or show anything, which is not an error."""
+    return [program for program in (HC,) if shutil.which(program) is None]
 
 
 def core_socket(environ=None, run_user=None):
@@ -153,6 +165,24 @@ def shows():
     return call(HERDR_APP, "status").returncode == 0
 
 
+def reach(target):
+    """Fails unless `hc` here can run things on the machine. Nothing is started
+    on this computer in its place, and a lookup that found no session there
+    because the machine did not answer would say a false thing."""
+    answer = parse(run(HC, "machine", "ls", "--json"), "hc machine ls")
+    machines = answer.get("machines") if isinstance(answer, dict) else None
+    if not isinstance(machines, list):
+        raise Failed("hc machine ls: its answer has no list of machines")
+    row = next((m for m in machines if isinstance(m, dict) and m.get("name") == target.name), None)
+    if row is None:
+        known = ", ".join(str(m.get("name")) for m in machines if isinstance(m, dict)) or "none"
+        raise Failed(f"{target.name} is not a machine of hc here (it has {known}); "
+                     f"`hc machine add <ssh host> --install --name {target.name}` adds it")
+    if row.get("state") != "connected":
+        why = f": {row['why']}" if row.get("why") else ""
+        raise Failed(f"{target.name} does not answer ({row.get('state')}{why}); nothing was started")
+
+
 def require():
     """Fails, before anything is made, when the window has no command used
     here, or one of its arguments."""
@@ -182,10 +212,16 @@ def listing(labels, finished):
 
 
 def find_session(name):
+    target = machine()
+    if target:
+        reach(target)
     terminals = listing((f"oxc0.space={name}", "oxc0.role=session"), finished=False)
     if not terminals:
         return None
     addresses = [t["address"] for t in terminals]
+    if target:
+        # `hc ls` lists this computer's terminals too: the machine's come first.
+        addresses.sort(key=lambda address: not address.startswith(f"{target.name}/"))
     if len(addresses) > 1:
         print(f"{name}: {len(addresses)} sessions carry its labels ({', '.join(addresses)}); "
               f"taking the first, {addresses[0]}")
@@ -209,8 +245,12 @@ def run_command(space, name, directory, program, role, flags, labels=()):
     `space`: `herdr.space` and `herdr.tab` place it in the app, and the labels
     of ours are how it is found again. `--no-parent --no-notify`: started from
     inside a terminal, a new terminal is otherwise that terminal's sub-agent,
-    ends with it, and has notes about it typed into it. README.md, In the app."""
-    return [HC, "run", "--bg", *flags, "--no-parent", "--no-notify", "--json",
+    ends with it, and has notes about it typed into it. README.md, In the app.
+    With a machine named it is made on that machine's core, and `directory` is
+    its path there."""
+    target = machine()
+    return [HC, "run", *(["--on", target.name] if target else []), "--bg", *flags,
+            "--no-parent", "--no-notify", "--json",
             "--name", name, "--cwd", str(directory),
             "--label", f"herdr.space=oxc0-{space}", "--label", f"herdr.tab=oxc0-{name}",
             "--label", f"oxc0.space={space}", "--label", f"oxc0.role={role}",
@@ -224,11 +264,19 @@ def start_command(name, directory, args):
     return run_command(name, name, directory, ["claude", *args], "session", ["--keep", "--rm"])
 
 
+def window_id(target, label):
+    """What the window calls the space or tab that a terminal's `herdr.space`
+    or `herdr.tab` label holds: for a machine's terminals, the id with the
+    machine's name in front."""
+    return f"{target.name}/{label}" if target else label
+
+
 def naming(space, name, label):
     """The window's commands that call the space `space` and the tab of the
     terminal called `name` `label`."""
-    return [[HERDR_APP, "do", "space.rename", "--id", f"oxc0-{space}", "--name", space],
-            [HERDR_APP, "do", "tab.rename", "--id", f"oxc0-{name}", "--name", label]]
+    target = machine()
+    return [[HERDR_APP, "do", "space.rename", "--id", window_id(target, f"oxc0-{space}"), "--name", space],
+            [HERDR_APP, "do", "tab.rename", "--id", window_id(target, f"oxc0-{name}"), "--name", label]]
 
 
 def name_in_window(commands):
@@ -247,7 +295,17 @@ def name_in_window(commands):
     return None
 
 
+def unshown(name, address, target):
+    """What is said when the window was not there to show a terminal just
+    started. On a machine, also how to see it from here all the same."""
+    seen = f"; `hc attach {address}` takes it over here" if target else ""
+    return f"{name} started as {address}, and the app's window was not there to name or show it{seen}"
+
+
 def open_session(name, directory, args, dry=False):
+    target = machine()
+    if target:
+        reach(target)
     window = shows()
     if window:
         require()
@@ -274,7 +332,7 @@ def open_session(name, directory, args, dry=False):
     except (KeyError, TypeError):
         raise Failed("hc run: its answer has no address") from None
     if not window:
-        print(f"{name} started as {session.address}, and the app's window was not there to name or show it")
+        print(unshown(name, session.address, target))
         return
     why = name_in_window(rename)
     if why:
@@ -421,7 +479,49 @@ def start_session(space, name, directory, command, env, dry=False):
     begin(start, naming(space.name, name, name), name, dry)
 
 
+def tab_label(name, rest):
+    """What the tab of a terminal of repo `name` is called, from the part of its
+    id after `oxc0-`: the session's name, or `autopilot` for the loop's."""
+    if rest == name:
+        return name
+    if rest == f"{name}-{PILOT}":
+        return PILOT
+    return rest if issue_of(name, rest) is not None else None
+
+
+def name_what_the_machine_started(name, target):
+    """The loop on the machine has no window, so the tabs of the sessions it
+    starts, and their space, show in this computer's window with the names the
+    app gives what nobody named: a number, the folder's name. Whoever asks after
+    the repo's pilot from here gives them the names of README.md, Names, and
+    only to what still has a default one: a tab the operator renamed stays. It
+    is cosmetic: a window that does not answer leaves it for the next time."""
+    try:
+        if not listing((f"oxc0.space={name}",), finished=False) or not shows():
+            return
+        space_id = window_id(target, f"oxc0-{name}")
+        spaces = parse(run(HERDR_APP, "ls"), "herdr-app ls")["spaces"]
+        space = next((s for s in spaces if s.get("id") == space_id), None)
+        if space is None:
+            return
+        renames = []
+        if space["name"] != name and space["name"] == PurePosixPath(space.get("folder") or "").name:
+            renames.append(("space.rename", space_id, name))
+        for tab in space["tabs"]:
+            label = tab_label(name, tab["id"].removeprefix(window_id(target, "oxc0-")))
+            if label and re.fullmatch(r"\d+", tab["name"] or ""):
+                renames.append(("tab.rename", tab["id"], label))
+    except (Failed, KeyError, TypeError, AttributeError):
+        return
+    for command, identifier, label in renames:
+        call(HERDR_APP, "do", command, "--id", identifier, "--name", label)
+
+
 def pilot(name):
+    target = machine()
+    if target:
+        reach(target)
+        name_what_the_machine_started(name, target)
     rows = listing((f"oxc0.space={name}", "oxc0.role=autopilot"), finished=True)
     for row in rows:
         if not live(row) and row.get("exit_code") == 0:
@@ -455,6 +555,9 @@ def pilot_alive(tab):
 
 
 def start_pilot(name, directory, command):
+    target = machine()
+    if target:
+        reach(target)
     terminal_name = f"{name}-{PILOT}"
     # The core gives a terminal its own environment, not the caller's.
     program = ["env", f"{FRONTEND_ENV}=app", *shlex.split(command)]
