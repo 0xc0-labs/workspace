@@ -12,8 +12,10 @@ dashes, a leading dot dropped. `.github` is `github`, `offby1.cc`
 orchestrator finds a session by it.
 
 The front end is the one asked for, with --frontend or OXC0_HERDR_FRONTEND;
-else the one this runs in; else the app if its window answers, and the TUI if
-not (README.md, Opening a session by hand).
+else the app when herdr/machine.local.conf names a machine, and the session
+then runs there (README.md, Sessions on another machine); else the one this
+runs in; else the app if its window answers, and the TUI if not (README.md,
+Opening a session by hand).
 
 Usage: open-session <dir> [--dry-run] [--frontend tui|app]
 """
@@ -76,7 +78,7 @@ def main(argv):
                     frontend.focus_session(session)
                     return
         frontend.use(picked)
-        frontend.open_session(name, directory, args, dry)
+        frontend.open_session(name, frontend.placed(directory), args, dry)
     except (frontend.Failed, OSError) as e:
         sys.exit(f"open-session: {e}")
 
