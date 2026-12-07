@@ -244,8 +244,9 @@ explicit decision from the operator.
   provider's lock at five, which has no window and ends only at a right
   password. Four wrong passwords a day, from the sign-in or from a session, are
   never refused and never forgotten at the provider: on the second day its count
-  reaches five and the person is locked, until `UnlockUser` or a right password
-  resets it. It takes two days and four attempts a day, instead of one window.
+  reaches five and the person is locked until `UnlockUser`; a right password no
+  longer clears it. It takes two days and four attempts a day, instead of one
+  window.
   What limits it is that Cauce is not in production and that the operator
   unlocks from the provider's console. What ends it is Cauce's step 12 bringing
   `UnlockUser` to its administration. The detail is in Cauce's
