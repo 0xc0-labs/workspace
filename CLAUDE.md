@@ -414,9 +414,9 @@ What runs today:
   image, one replica, until its next release; and a staging at
   `cauce-staging.0xc0.cc` that already runs two pieces behind one origin,
   `cauce-api` and `cauce-web` (0xc0-labs/workspace#321,
-  0xc0-labs/workspace#329, 0xc0-labs/workspace#337), whose own Zitadel answers
-  at `cauce-id-staging.0xc0.cc`, with nobody signing in through it yet
-  (0xc0-labs/workspace#332);
+  0xc0-labs/workspace#329, 0xc0-labs/workspace#337), where people sign in on
+  Cauce's own pages against its own Zitadel, which has no public name, and its
+  administration manages organizations and people (0xc0-labs/workspace#332);
   each site's own Strapi, in `cms/` of its repo (`artistlabco.com`'s first;
   0xc0-labs/workspace#202). Every application repo carries the `app` topic.
 

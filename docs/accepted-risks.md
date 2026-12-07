@@ -199,13 +199,32 @@ explicit decision from the operator.
   reads that Secret acts as the owner of the instance, which can make and
   remove organizations, users and keys. What limits it is that the Secret is
   mounted by the application's setup Job alone and by no pod that faces the
-  Internet; that the public name answers `404` on the management API and the
-  console is reached over WARP only ([network](design/network.md)); and that
-  the key expires on 2027-12-04, after which the setup step fails to sign
-  rather than keep working. What ends it is the setup step making a narrower
+  Internet; that the provider has no public name and its console is reached
+  over WARP only ([network](design/network.md)); and that the key expires on
+  2027-12-04, after which the setup step fails to sign rather than keep
+  working. What ends it is the setup step making a narrower
   credential and the key being rotated or removed. The detail is in `gitops`'
   [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
   section "The first instance".
+- The login client of Cauce's identity provider has a wide reach, and the
+  broker's pod holds its key (recorded on 2026-12-07; workspace#365): the
+  service user `cauce-login` holds `IAM_LOGIN_CLIENT`, the role Cauce's server
+  needs to sign a person in, and that role can write users and their
+  credentials and add members of the instance and of organizations. On
+  staging its key added a key to the bootstrap machine user, an owner of the
+  instance (cauce#244), and it can probably name an owner. The identity broker
+  holds the key alone (decided by the operator, 2026-12-06): it offers the API
+  one narrow route per method and acts only on a human of an organization other
+  than the instance's own who holds no role of the instance, which it reads
+  from the provider at each call; the API's pod holds no login key and refuses
+  to start with one. What remains is whoever takes the broker's pod: they hold
+  the key and its reach, an instance owner's included. What limits it is that
+  the broker has no route and no public name, and that the NetworkPolicy and
+  Linkerd's authorization admit the API alone (gitops#1001). Narrowing the role
+  in the provider is discarded: it would carry the table of every role in
+  `gitops`, compared with each upgrade. The detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#46-the-login-clients-credential),
+  section 4.6, "The login client's credential".
 - A library with a known timing side channel signs in Cauce's identity setup
   (accepted on 2026-12-04; workspace#332): the advisory
   [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html),

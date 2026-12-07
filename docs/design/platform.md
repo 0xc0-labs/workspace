@@ -983,11 +983,26 @@ What the operator decided, on 2026-11-26:
 ## Cauce's identity provider
 
 How the people of an application sign in to it, as it is since 2026-12-04
-(operator decisions; workspace#332). It is not how an operator gets in, which
-stays Cloudflare Access ([above](#access-for-operators)). Cauce's staging runs
-its own Zitadel, with a public name ([network](network.md)); production has no
-instance yet. Nobody signs in to Cauce through it yet: the application's own
-steps are open under workspace#332.
+(operator decisions; workspace#332), and since 2026-12-05 on the application's
+own pages. It is not how an operator gets in, which stays Cloudflare Access
+([above](#access-for-operators)). Cauce's staging runs its own Zitadel, with no
+public name; production has no instance yet.
+
+**The provider has no public name, and nothing of it is routed from the
+Internet** (operator decision, 2026-12-05; 0xc0-labs/cauce#273; applied on
+2026-12-06, 0xc0-labs/gitops#971). Inside its namespace it is reached only by
+Cauce's own pieces, by the identity of each one's ServiceAccount: the API, the
+identity broker and the setup Job. The operator reaches its console over WARP,
+at `cauce-id-staging.int.0xc0.cc` ([network](network.md)). A machine's token,
+when machines are built, goes through Cauce's own route and not the
+provider's (decision 14 of Cauce's identity design, 2026-12-07;
+0xc0-labs/cauce#400), so no path of the provider's is public for machines.
+Single sign-on with a company's own identity provider, not built, would route
+that provider's return paths, exact ones, on Cauce's own origin
+([section 3.3](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#33-what-must-be-reachable-from-outside-and-whether-idp-is-possible)
+of the same design). **There is no Login V2 deployed for Cauce**: no person
+meets a page of the provider, and the console, which is the operator's alone,
+signs in on the login built into Zitadel's binary.
 
 **The provider is Zitadel, self-hosted in the cluster, and not Ory** (operator
 decision, 2026-12-04; workspace#332, on the reasons put to him on 2026-12-03).
@@ -1049,13 +1064,14 @@ the bootstrap machine user with its key, and the two closures of registration,
 no self-registration and no public organizations. The setup step is the
 application's own Job, run on every deploy, and it keeps everything else of the
 instance: the project, its roles and its application, the staff organization
-and its first administrator, the sign-in rules and the branding, and the mail
-provider with its credentials. It finds what exists, makes what is missing,
-changes only what differs and writes nothing when the instance is already as
-its configuration says; it also checks what the seed set and puts it back if it
-was changed. **A live change goes through a deploy**: a new key for the mail is
-a new value in Vault and a deploy. **An instance is never made again to change
-it**, and the console is for looking and for emergencies.
+and its first administrator, the sign-in rules, the words and look of the mails
+it sends, and the mail provider with its credentials. It finds what exists,
+makes what is missing, changes only what differs and writes nothing when the
+instance is already as its configuration says; it also checks what the seed set
+and puts it back if it was changed. **A live change goes through a deploy**: a
+new key for the mail is a new value in Vault and a deploy. **An instance is
+never made again to change it**, and the console is for looking and for
+emergencies.
 
 The reason is what staging showed: its instance was made with a mail provider
 that had no credentials, because the provider's release reads them from a
@@ -1101,10 +1117,29 @@ decision keeps a distinction: a missing setting stops a piece before it
 serves, and an instance that goes down while the application runs takes
 nobody out of a session they already hold.
 
-**Sign-in is on Zitadel's own pages, with the product's branding, and a second
-factor is mandatory** (operator decisions, 2026-12-04; workspace#332). The
-pages, the passwords and the second factor are Zitadel's, so that the
-application writes none of them.
+**People sign in on Cauce's own pages, and the provider only validates**
+(operator decision, 2026-12-05; 0xc0-labs/cauce#273, which reverses the one of
+2026-12-04 that sent them to Zitadel's own pages, branded). The form, the
+second factor, accepting an invitation and a forgotten password are the
+application's pages, on its own origin: its server asks the provider to check
+what a person types, and the provider keeps the people, their credentials, their
+second factors, the organizations and the roles, and goes on issuing the
+tokens. The operator's words: «el formulario tiene que estar en Cauce y
+Zitadel únicamente valida». A second factor is mandatory (operator decision,
+2026-12-04), except where an instance that runs the demo turns it off
+([accepted risks](../accepted-risks.md)). The password crosses Cauce's server
+for the length of one call, over [the mesh](#the-service-mesh), and the key that
+signs a person in is held by the identity broker, a second Deployment of the
+API's image, and not by the Internet-facing API (operator decision, 2026-12-06;
+0xc0-labs/cauce#244): what the broker's own pod can do is an
+[accepted risk](../accepted-risks.md).
+
+**The application's administration manages the organizations and their people**
+(0xc0-labs/cauce#386, 0xc0-labs/cauce#388), through the provider's API with a
+credential narrower than the owner's: an administrator creates an organization
+with its first person and manages the people of each, and whoever manages users
+in an organization manages that organization's alone. The provider's console is
+for looking and for emergencies.
 
 **Its pin is the instance's own, and a rollback is a restore** (operator
 decision, 2026-12-04; workspace#332). The images, each by tag and digest, and
