@@ -752,9 +752,10 @@ the gateway's SNAT, forwarding and MSS clamp are lines written by hand on
 
 How traffic between services inside the cluster is encrypted and
 authenticated, as it is since 2026-12-06 (operator decision; workspace#349).
-The control plane runs, and the application namespaces are meshed one by one,
-Cauce's staging first (0xc0-labs/gitops#1001 to #1004). How it is deployed and
-operated is `gitops`'
+The control plane runs, and the application namespaces and Traefik are
+meshed, Cauce's staging first (0xc0-labs/gitops#1001 to #1004). What stays
+out, the sandbox node and `matchmark-sandboxes` among it, is below. How it is
+deployed and operated is `gitops`'
 [`platform/linkerd/README.md`](https://github.com/0xc0-labs/gitops/blob/main/platform/linkerd/README.md).
 
 **Linkerd is the platform's service mesh, and the standard for traffic between
@@ -765,8 +766,8 @@ certificates that rotate by themselves, and an authorization policy keyed by
 that identity on top of the NetworkPolicies. An application writes no TLS code
 of its own for traffic inside the cluster. **Why:** Cauce's API sent every
 password and code to its identity provider over plain HTTP inside the cluster
-([accepted risk](../accepted-risks.md); decision 12 of Cauce's
-`docs/design/identity.md`), and was about to send them to its broker the same
+(an accepted risk, workspace#332, until the mesh ended it; decision 12 of
+Cauce's `docs/design/identity.md`), and was about to send them to its broker the same
 way (workspace#356). The operator first chose TLS for that hop, but a
 certificate per service means TLS code in each application and does not scale
 to every one of them; a mesh gives all of them the same with none. The route
