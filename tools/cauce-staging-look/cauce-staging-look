@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs look.mjs with the workspace's pinned node and vault, from any directory.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+exec mise exec -C "$here" -- node "$here/look.mjs" "$@"
