@@ -289,3 +289,26 @@ explicit decision from the operator.
   environment variable. What ends it is Cauce gaining a way to sign the
   orchestrator in without a password, after which the two users and the
   secret are removed.
+- An organization's manager can tell that an email has an account elsewhere in
+  Cauce (recorded on 2026-12-07; cauce#399): inviting such an email answers
+  `409 invite_refused` instead of `201`, with a neutral text that does not say
+  where, and its timing differs. A uniform answer would mean pretending to
+  invite. The provider's login names are unique across the instance, so the
+  check is instance-wide. What limits it is that only an authenticated person
+  who holds `manage_users` reaches it, and that each refusal is logged with the
+  organization and the person, never the email, and counted in
+  `cauce.organization.invitations.refused`. Invitations have no rate limit. The
+  detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#72-the-administrations-screens),
+  section 7.2, "The administration's screens".
+- A permission changed in the identity provider's console reaches an open
+  session only when the session ends (recorded on 2026-12-07; cauce#387): a
+  session keeps the permissions it was given at sign-in, and no request asks the
+  provider. A change made through Cauce's administration deletes the person's
+  sessions in the same request; a change made in the console, which is the
+  operator's alone, does not. The detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#45-sessions-and-signing-out),
+  section 4.5, "Sessions and signing out", and in
+  [section 6.2](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#62-how-they-reach-cauce),
+  "How they reach Cauce", where it says a permission lives until the session
+  ends.
