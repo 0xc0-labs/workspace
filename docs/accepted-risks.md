@@ -238,3 +238,47 @@ explicit decision from the operator.
   that mounts it are in `gitops`'
   [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
   section "The first instance".
+- Cauce's sign-in streak has a window of 24 hours, and the identity provider's
+  count has none (accepted by the operator, 2026-12-07; cauce#307): Cauce
+  refuses the next password once four have gone wrong in 24 hours, below the
+  provider's lock at five, which has no window and ends only at a right
+  password. Four wrong passwords a day, from the sign-in or from a session, are
+  never refused and never forgotten at the provider: on the second day its count
+  reaches five and the person is locked, until `UnlockUser` or a right password
+  resets it. It takes two days and four attempts a day, instead of one window.
+  What limits it is that Cauce is not in production and that the operator
+  unlocks from the provider's console. What ends it is Cauce's step 12 bringing
+  `UnlockUser` to its administration. The detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
+  section 4.4, "What the streak leaves".
+- A streak at four keeps a person out of Cauce even with the right password
+  (recorded on 2026-12-07; cauce#307): the fifth attempt is refused
+  `429 too_many_attempts` for up to a day, with no lock at the provider to tell
+  why. The person's own wrong passwords cost it, or whoever knows their email:
+  a denial of sign-in for up to a day, as the lock was, that never reaches the
+  provider. What ends it is a completed reset, or the end of the window. The
+  detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
+  section 4.4, "What the streak leaves".
+- A password sent to Cauce's identity provider by anything but Cauce is not in
+  the streak (recorded on 2026-12-07; cauce#307): the provider's own login
+  page, its console or its API feed the provider's count and not Cauce's. The
+  design names no end for it. The detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
+  section 4.4, "What the streak leaves".
+- A right password clears the whole streak, the strikes of requests still in
+  flight included (recorded on 2026-12-07; cauce#307): someone who fires wrong
+  passwords at the very moment of the person's own sign-in can leave the
+  provider's count up to three above Cauce's, for the milliseconds between the
+  provider's answer and the clear. What limits it is that it is narrow: it needs
+  the person's own sign-in at that moment. The design names no end for it. The
+  detail is in Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
+  section 4.4, "What the streak leaves".
+- Cauce's streak starts at zero at its release (recorded on 2026-12-07;
+  cauce#307): a person whose wrong passwords the provider counted before it
+  keeps them there. What ends it, for each person, is a right password, a reset
+  or a password changed in «Mi cuenta», which zero both counts. The detail is in
+  Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
+  section 4.4, "What the streak leaves".
