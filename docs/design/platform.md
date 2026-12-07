@@ -10,10 +10,10 @@ NVMe in mdadm RAID 1 · PBS to a Hetzner Storage Box · RustFS for the OpenTofu
 state, in an LXC · Cloudflare R2 for the applications' files · Resend for their
 email · Cloudflare Free (Tunnel, Access, WARP) · Packer + OpenTofu + Ansible ·
 GitHub Actions with self-hosted runners · RKE2 on Rocky Linux · HAProxy +
-keepalived · ArgoCD · Traefik with the Gateway API · CrowdSec · cert-manager
-with Let's Encrypt · external-dns · Longhorn · Headlamp · Vault · Prometheus,
-Loki, Tempo and Grafana behind the OpenTelemetry Operator's collectors ·
-Hetzner Rescue as the emergency path.
+keepalived · ArgoCD · Traefik with the Gateway API · CrowdSec · Linkerd ·
+cert-manager with Let's Encrypt · external-dns · Longhorn · Headlamp · Vault ·
+Prometheus, Loki, Tempo and Grafana behind the OpenTelemetry Operator's
+collectors · Hetzner Rescue as the emergency path.
 
 **Two Proxmox nodes in one cluster, `pve-2` the main one** (operator
 decisions, 2026-11-23 to 2026-11-25; workspace#285). The cluster is named
@@ -747,6 +747,104 @@ bridges and the native Proxmox firewall are OpenTofu's through `bpg/proxmox`;
 the gateway's SNAT, forwarding and MSS clamp are lines written by hand on
 `pve-2`, explained in `infrastructure`'s
 [`docs/zones.md`](https://github.com/0xc0-labs/infrastructure/blob/main/docs/zones.md).
+
+## The service mesh
+
+How traffic between services inside the cluster is encrypted and
+authenticated, as it is since 2026-12-06 (operator decision; workspace#349).
+The control plane runs, and the application namespaces are meshed one by one,
+Cauce's staging first (0xc0-labs/gitops#1001 to #1004). How it is deployed and
+operated is `gitops`'
+[`platform/linkerd/README.md`](https://github.com/0xc0-labs/gitops/blob/main/platform/linkerd/README.md).
+
+**Linkerd is the platform's service mesh, and the standard for traffic between
+services inside the cluster** (operator decision, 2026-12-06; workspace#349:
+«lo implementamos y lo utilizamos para todo, como estándar»). It gives mutual
+TLS between meshed pods by the identity of each one's ServiceAccount, with
+certificates that rotate by themselves, and an authorization policy keyed by
+that identity on top of the NetworkPolicies. An application writes no TLS code
+of its own for traffic inside the cluster. **Why:** Cauce's API sent every
+password and code to its identity provider over plain HTTP inside the cluster
+([accepted risk](../accepted-risks.md); decision 12 of Cauce's
+`docs/design/identity.md`), and was about to send them to its broker the same
+way (workspace#356). The operator first chose TLS for that hop, but a
+certificate per service means TLS code in each application and does not scale
+to every one of them; a mesh gives all of them the same with none. The route
+put to him the same day, certificates from Vault's PKI engine, is
+[discarded](../discarded.md): «ya que estamos, utilizamos Linkerd».
+
+**It runs the open-source edge releases, pinned by tag and digest, and a bump
+is an issue** (operator decision, 2026-12-06; 0xc0-labs/gitops#1000). The
+open-source project publishes only edge releases, with no promise of semantic
+stability; stable builds are a vendor's, Buoyant Enterprise for Linkerd, which
+needs a licence key to run, free under 50 employees and without support. The
+operator chose edge, with no Buoyant account and no key. The charts are pinned
+by version and every image by tag and digest, and they move together, by hand:
+someone opens an issue, reads the release's notes, tries it on staging and
+merges the PR. The org runs no Renovate yet ([delivery](delivery.md)), so
+nothing proposes a new tag.
+
+**Its CNI plugin is chained into RKE2's Canal, and runs on every node but the
+sandbox node** (0xc0-labs/gitops#1000). The application namespaces enforce Pod
+Security `restricted`, which refuses the proxy's init container (`NET_ADMIN`),
+so Linkerd's CNI plugin sets the redirect rules when the node's CNI creates a
+pod's network, after Canal's own entries, and the injector adds no init
+container. The plugin takes part in the creation of every pod on its nodes, the
+riskiest piece of the set: its rollback is in the README, and its inotify
+watches needed the nodes' limits raised (0xc0-labs/infrastructure#360). A node
+affinity keeps its DaemonSet off the `sandbox` pool, so that node keeps a plain
+Canal chain: **no meshed pod runs there, and `matchmark-sandboxes`, under
+gVisor, stays out of the mesh.**
+
+**cert-manager holds the trust anchor and the identity issuer, and
+trust-manager distributes the bundle** (0xc0-labs/gitops#1000), after Linkerd's
+own guides for cert-manager. The anchor, the issuer and the webhooks'
+certificates renew by themselves; the anchor lasts ten years and keeps its key
+when it renews, and a new key is a rotation by hand. trust-manager, a new
+platform component beside cert-manager, publishes the anchor's certificate as a
+ConfigMap that the control plane and the proxies read. The lifetimes and the
+rotation, step by step, are in the README.
+
+**The control plane runs in high availability on the `infra` pool** (the
+orchestrator's review of 0xc0-labs/gitops#1000, 2026-12-06): three replicas of
+identity, destination and the injector, one on each server, with a
+PodDisruptionBudget each. A meshed pod cannot start while identity or
+destination is down, so a single replica would stop the applications' rollouts
+once they are meshed.
+
+**The injector's webhook fails open**, `webhookFailurePolicy: Ignore`, and not
+the chart's HA default, `Fail` (the orchestrator's review of
+0xc0-labs/gitops#1000, 2026-12-06). It covers every namespace but `kube-system`,
+`cert-manager` and those labelled to skip it, so with `Fail` an injector that is
+down would stop pod creation across the cluster. The cost is that, while it is
+down, a pod can start without its proxy.
+
+**An injected proxy requests 10m of CPU and 20Mi of memory, with a 250Mi limit
+and no CPU limit** (the orchestrator's review of 0xc0-labs/gitops#1000,
+2026-12-06; 0xc0-labs/gitops#1011). The chart's HA default is 100m of CPU:
+about 35 meshed pods, most of them on the two `apps` nodes (4 CPU each, 53 to
+55 % requested on 2026-12-06), would reserve about 3.5 CPU for proxies that use
+1 to 2m. A namespace or a workload that needs more asks for it with the chart's
+annotations, as the README says.
+
+**What it costs**, measured on 2026-12-07, after the sync
+(0xc0-labs/gitops#1000): the control plane uses about 470 MiB of memory and 30m
+of CPU in all, against the 2.1 CPU and 660Mi its replicas request; the CNI
+plugin, 3 to 18 MiB and 1m a node. A meshed client on one node called a meshed
+server on another through its Service, and each proxy counted the requests as
+mutual TLS, with the other's identity. The added latency is measured per
+workload as it is meshed: the proxies report a request's whole time, the
+application's included, so the `Linkerd` dashboard in Grafana's `Platform`
+folder gives an upper bound, and the comparison is the workload's own, before
+and after.
+
+**Every application ships meshed**, in the change that deploys it, as every
+application is observable: its Namespace carries `linkerd.io/inject: enabled`,
+and its NetworkPolicies admit what the README asks of a meshed namespace. The
+ingress, Traefik, is meshed too, so that its hop to the applications is
+encrypted. What stays as it is until a later issue decides otherwise: the
+platform components that bring their own TLS, Vault, and those that only
+collect telemetry. The sandbox node and `matchmark-sandboxes` stay out.
 
 ## Access for operators
 
