@@ -267,3 +267,25 @@ explicit decision from the operator.
   Cauce's
   [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
   section 4.4, "What the streak leaves".
+- Two users of Cauce's staging have no second factor, and their passwords sit
+  in Vault where the orchestrator's session reads them (accepted by the
+  operator, 2026-12-07; workspace#360): an administrator of the staff
+  organization and a person of the test organization «Pruebas del
+  orquestador» sign in with a password alone, because `CAUCE_FORCE_MFA` is off
+  in staging, so the orchestrator can look at the screens itself. The
+  passwords are at `apps/cauce-staging/orchestrator`, generated straight into
+  Vault by the orchestrator and never shown, an exception to the operator
+  writing every secret (his words: «tú mismo la escribes en vault, tienes
+  acceso»), and readable from `vm-dev-01` with the token of the orchestrator's
+  Vault session. Whoever holds that token, or the `ops` user of the VM, signs
+  in to staging as the administrator, who runs its organizations, settings and
+  demo, or reads the 12-hour session of either user that the
+  [capture tool](../tools/cauce-staging-look/README.md) keeps in a profile
+  directory. What limits it is that it is staging alone: `identity-setup`
+  refuses the two users where the demo is off, so production never has them
+  (cauce#372), and forced MFA stays on there (cauce#376); that staging holds
+  the demo's data and nothing real; that the token is bound to `127.0.0.1`;
+  and that the tool prints no password and keeps it in no file, argument or
+  environment variable. What ends it is Cauce gaining a way to sign the
+  orchestrator in without a password, after which the two users and the
+  secret are removed.

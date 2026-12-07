@@ -39,6 +39,14 @@ is gone.
   ([platform](platform.md#cauces-identity-provider)). The role and the paths
   are `vault`'s README,
   [Secrets: the standard](https://github.com/0xc0-labs/vault/blob/main/README.md#secrets-the-standard).
+- **The second exception: the two passwords of the orchestrator's users in
+  Cauce's staging** (operator decision, 2026-12-07; workspace#360). The
+  orchestrator generates each straight into Vault, at
+  `apps/cauce-staging/orchestrator`, and never shows it, and its capture tool
+  reads them back to sign in
+  ([`tools/cauce-staging-look`](../../tools/cauce-staging-look/README.md)).
+  The risk, what limits it and what ends it are in
+  [accepted risks](../accepted-risks.md).
 - **Outside Vault:** what restoring Vault takes cannot live in it. The unseal
   keys and root token, PBS and its Storage Box, Hetzner Robot and Rescue,
   Proxmox `root@pam`, RustFS admin, and the Cloudflare, GitHub and Resend

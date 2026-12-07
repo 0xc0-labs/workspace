@@ -151,6 +151,18 @@ another repo's plan needs, a setting a repo inherits from the workspace, a
 hook a session lacks. Each of those slipped through on 2026-10-10 while every
 PR on its own was green.
 
+**After the merge, the orchestrator looks at Cauce's screens itself**
+(operator decision, 2026-12-07; workspace#360). How a front PR's screens are
+drawn was the last check that waited for the operator's own account. Cauce's
+staging now has two users of the orchestrator's, an administrator and a person
+of a test organization, who sign in with a password alone, and the orchestrator
+opens any page of `cauce-staging.0xc0.cc` as either with
+[`tools/cauce-staging-look`](../../tools/cauce-staging-look/README.md): a
+capture at the width it asks for and the page's text. It opens staging only,
+never production, and for Cauce alone. The passwords are the one place the
+orchestrator writes a secret's value; the risk, what limits it and what ends
+it are in [accepted risks](../accepted-risks.md).
+
 **A ready PR can be merged** (operator decision, 2026-10-12; workspace#119).
 A session opens its PR as a draft, to see its checks while it works. It
 marks the PR ready once its checks are green, its review is done and nothing
