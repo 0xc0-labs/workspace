@@ -770,7 +770,7 @@ password and code to its identity provider over plain HTTP inside the cluster
 way (workspace#356). The operator first chose TLS for that hop, but a
 certificate per service means TLS code in each application and does not scale
 to every one of them; a mesh gives all of them the same with none. The route
-put to him the same day, certificates from Vault's PKI engine, is
+put to the operator the same day, certificates from Vault's PKI engine, is
 [discarded](../discarded.md): «ya que estamos, utilizamos Linkerd».
 
 **It runs the open-source edge releases, pinned by tag and digest, and a bump
