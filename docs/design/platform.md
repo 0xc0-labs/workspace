@@ -766,8 +766,8 @@ certificates that rotate by themselves, and an authorization policy keyed by
 that identity on top of the NetworkPolicies. An application writes no TLS code
 of its own for traffic inside the cluster. **Why:** Cauce's API sent every
 password and code to its identity provider over plain HTTP inside the cluster
-([accepted risk](../accepted-risks.md); decision 12 of Cauce's
-`docs/design/identity.md`), and was about to send them to its broker the same
+(an accepted risk, workspace#332, until the mesh ended it; decision 12 of
+Cauce's `docs/design/identity.md`), and was about to send them to its broker the same
 way (workspace#356). The operator first chose TLS for that hop, but a
 certificate per service means TLS code in each application and does not scale
 to every one of them; a mesh gives all of them the same with none. The route
