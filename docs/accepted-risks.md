@@ -56,8 +56,8 @@ explicit decision from the operator.
   unseal, and come back on their own once Vault is unsealed. There is
   nothing to unseal automatically with, so it stays by hand.
 - Inside the cluster Vault's API is plain HTTP, held in by NetworkPolicies,
-  until pod-to-pod TLS: tokens and secrets cross from Traefik to the pod
-  unencrypted.
+  until Vault is meshed or serves TLS itself (workspace#349 leaves it out):
+  tokens and secrets cross from Traefik to the pod unencrypted.
 - The public tunnel's connectors run on the LB VMs: public traffic enters
   `platform`, never `mgmt`.
 - The CI VMs reach the vm-access connectors over SSH, so a compromised CI VM
@@ -206,22 +206,6 @@ explicit decision from the operator.
   credential and the key being rotated or removed. The detail is in `gitops`'
   [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
   section "The first instance".
-- Cauce's API reaches its identity provider over plain HTTP inside the cluster
-  (accepted on 2026-12-04; workspace#332): the API carries no TLS stack, so
-  it reads the provider's signing keys and calls the provider at the Service's
-  address, `http://zitadel.<namespace>.svc.cluster.local:8080`, sending the
-  public issuer's name as `Host`; the provider is the application's own
-  Zitadel, in the application's namespace. Whoever could place itself on that
-  path inside the cluster could give the API signing keys of its own, and
-  with them sessions. What limits it is that the namespace's network policies
-  admit only the application's pods to the provider's port and the provider
-  answers only them on it (`cauce-to-zitadel` and `zitadel-from-cauce`, in
-  `gitops`' `apps/cauce/staging/zitadel`); that the traffic stays inside the
-  cluster's network; and that a token's issuer is still checked against the
-  public address. What ends it is the API gaining a TLS stack, or the cluster
-  encrypting the traffic between its pods. The detail is in `gitops`'
-  [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#from-inside-the-cluster),
-  section "From inside the cluster".
 - A library with a known timing side channel signs in Cauce's identity setup
   (accepted on 2026-12-04; workspace#332): the advisory
   [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html),

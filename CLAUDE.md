@@ -402,8 +402,8 @@ What runs today:
   a contact point is chosen. OpenObserve is gone. RUM goes through Faro, from
   `offby1.cc`, `artistlabco.com` and its CMS admin, into Loki through the
   gateway.
-- **Linkerd**, the service mesh: its control plane runs, and the applications
-  are being meshed (workspace#349).
+- **Linkerd**, the service mesh: its control plane runs, and the applications'
+  namespaces and Traefik run meshed (workspace#349).
 - **The applications**: the `offby1.cc` landing page and Mautic, from
   `gitops/apps/`; Plane, Matchmark's tracker (the org's work stays on the
   project board), reached over WARP only (0xc0-labs/workspace#247);
