@@ -318,3 +318,18 @@ explicit decision from the operator.
   [section 6.2](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#62-how-they-reach-cauce),
   "How they reach Cauce", where it says a permission lives until the session
   ends.
+- Staging's identity provider holds about a hundred seeded people nobody can
+  sign in as (recorded on 2026-12-08; cauce#431): the identity setup's step
+  `demo_users` keeps three to six of them in each seeded organization, only
+  where `CAUCE_DEMO=true`, so production never makes them. Their usernames
+  follow one pattern, `<given>.<family>.<organization slug>`, so they can be
+  guessed; their addresses are verified ones at the reserved `.invalid` domain;
+  and their passwords are random, 128 bits and kept nowhere, so nobody can sign
+  in as one. The sign-in throttle applies to them as to anyone. What remains is
+  that the users screen's password reset and invitation can still be sent to
+  one of them: the provider then tries to mail a `.invalid` address, which
+  reaches nobody. The seed run itself sends no mail. What ends it is nothing
+  planned: a reset of staging's provider makes them again. The detail is in
+  Cauce's
+  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#10-the-demo-beside-it),
+  section 10, "The demo beside it".
