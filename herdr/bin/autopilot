@@ -897,11 +897,13 @@ def launch_cases():
                     for event, script in (("WorktreeCreate", "worktree-create.sh"),
                                           ("WorktreeRemove", "worktree-remove.sh"))}
 
+            no_trailer = {"commit": "", "pr": "", "sessionUrl": False}
+
             def expected(file, log, **settings):
                 return {"command": ["claude", "--permission-mode", "auto", "--settings", str(worktrees / file),
                                     "-n", f"{repo}-5", "-w", f"{repo}-5", f"/0xc0:work-issue {repo}#5"],
                         "env": {"OXC0_AUTOPILOT": "1"}, "log": f"{repo}#5: {log}",
-                        "files": {file: {"hooks": hook, **settings}}}
+                        "files": {file: {"hooks": hook, "attribution": no_trailer, **settings}}}
 
             for what, chosen, want in [
                 ("neither", {}, expected(".hooks.json", f"started {repo}-5")),
@@ -919,7 +921,7 @@ def launch_cases():
             start({"model": "opus"}, n=5)
             second = start({"model": "haiku", "effortLevel": "low"}, n=6)
             cases.append(("launch: two sessions with different choices have a file each",
-                          ({name: {key: value for key, value in file.items() if key != "hooks"}
+                          ({name: {key: value for key, value in file.items() if key not in ("hooks", "attribution")}
                             for name, file in second["files"].items()},
                            second["command"][4]),
                           ({f".{repo}-5.json": {"model": "opus"},
@@ -1790,7 +1792,10 @@ def worktree_settings(session, chosen):
     hooks that place the worktree in .worktrees/ come in through --settings.
     `chosen`, the model and effort the board asks for, goes in the same file:
     --settings outranks the repo's .claude/settings.json, and only for this
-    session."""
+    session. So does `attribution`, which stops Claude Code reminding the
+    session to end its commits and PRs with the lines CLAUDE.md forbids (#372):
+    spelled out, because a Claude Code before 2.1.281 skips a whole settings
+    file that holds `"attribution": false`."""
     def hook(script):
         return [{"hooks": [{"type": "command", "command": shlex.quote(str(HOOKS / script))}]}]
 
@@ -1800,7 +1805,7 @@ def worktree_settings(session, chosen):
     settings_file(session, chosen).write_text(json.dumps({"hooks": {
         "WorktreeCreate": hook("worktree-create.sh"),
         "WorktreeRemove": hook("worktree-remove.sh"),
-    }, **chosen}, indent=2) + "\n")
+    }, "attribution": {"commit": "", "pr": "", "sessionUrl": False}, **chosen}, indent=2) + "\n")
 
 
 def chosen_on(chosen):

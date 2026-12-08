@@ -113,6 +113,15 @@ Then, every minute, it:
    round after the worktree is gone, with no board change and no restart
    (#166).
 
+   The same file declares `"attribution": {"commit": "", "pr": "",
+   "sessionUrl": false}`, which stops Claude Code from reminding the session
+   to end its commits and pull requests with a `Co-Authored-By`, a «Generated
+   with» line or a `Claude-Session` link. The rule is
+   [`CLAUDE.md`](../CLAUDE.md)'s (Commits); the key makes a session not weigh
+   a reminder against it (#372). It is spelled out, not `false`, because a
+   Claude Code before 2.1.281 skips the whole file that holds `false`. A
+   session's own file, below, carries it too.
+
    **Choosing a session's model and effort.** A session runs on the repo's
    settings: the model and effort of its committed `.claude/settings.json`
    (Models, below). To run one issue on others, set the issue's board item
