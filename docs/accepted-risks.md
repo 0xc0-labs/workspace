@@ -241,27 +241,14 @@ explicit decision from the operator.
   that mounts it are in `gitops`'
   [`apps/cauce/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/cauce/README.md#the-first-instance),
   section "The first instance".
-- Cauce's sign-in streak has a window of 24 hours, and the identity provider's
-  count has none (accepted by the operator, 2026-12-07; cauce#307): Cauce
-  refuses the next password once four have gone wrong in 24 hours, below the
-  provider's lock at five, which has no window and ends only at a right
-  password. Four wrong passwords a day, from the sign-in or from a session, are
-  never refused and never forgotten at the provider: on the second day its count
-  reaches five and the person is locked until `UnlockUser`; a right password no
-  longer clears it. It takes two days and four attempts a day, instead of one
-  window.
-  What limits it is that Cauce is not in production and that the operator
-  unlocks from the provider's console. What ends it is Cauce's step 12 bringing
-  `UnlockUser` to its administration. The detail is in Cauce's
-  [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
-  section 4.4, "What the streak leaves".
 - A streak at four keeps a person out of Cauce even with the right password
   (recorded on 2026-12-07; cauce#307): the fifth attempt is refused
   `429 too_many_attempts` for up to a day, with no lock at the provider to tell
   why. The person's own wrong passwords cost it, or whoever knows their email:
   a denial of sign-in for up to a day, as the lock was, that never reaches the
-  provider. What ends it is a completed reset, or the end of the window. The
-  detail is in Cauce's
+  provider. What ends it is a completed reset, an unlock from Cauce's users
+  screen (cauce#412, cauce#416), which shows the person as «Bloqueado», or the
+  end of the window. The detail is in Cauce's
   [`docs/design/identity.md`](https://github.com/0xc0-labs/cauce/blob/main/docs/design/identity.md#44-the-throttle),
   section 4.4, "What the streak leaves".
 - A password sent to Cauce's identity provider by anything but Cauce is not in
