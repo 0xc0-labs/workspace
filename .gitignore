@@ -15,8 +15,7 @@
 /cauce/
 /app-*/
 
-# One worktree per issue's session, placed by the 0xc0 plugin's WorktreeCreate
-# hook (herdr/README.md, Autopilot).
+# One worktree per issue session (herdr/README.md, Autopilot).
 /.worktrees/
 
 # Claude Code's own worktrees, where the orchestrator's subagents work.
@@ -32,3 +31,6 @@
 /herdr/machine.local.conf
 
 mise.local.toml
+
+/herdr/agent.local.conf
+/.agent-skills/

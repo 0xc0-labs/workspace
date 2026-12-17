@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$PWD\"; while [ \"$root\" != / ] && [ ! -f \"$root/herdr/autopilot.conf\" ]; do root=$(dirname \"$root\"); done; export CLAUDE_PROJECT_DIR=\"$PWD\"; exec mise exec -C \"$root\" -- \"$root/tools/codex-hook\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=\"$PWD\"; while [ \"$root\" != / ] && [ ! -f \"$root/herdr/autopilot.conf\" ]; do root=$(dirname \"$root\"); done; export CLAUDE_PROJECT_DIR=\"$PWD\"; exec mise exec -C \"$root\" -- \"$root/tools/codex-hook\""
+          }
+        ]
+      }
+    ]
+  }
+}

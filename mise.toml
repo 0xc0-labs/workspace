@@ -1,4 +1,5 @@
 [tools]
+codex = "0.178.0" # Herdr sessions and tools/codex
 jq    = "1.8.2"   # the plugin's hooks (they also need perl, from the OS)
 gh    = "2.101.0" # the plugin board loader (board.sh), bootstrap.sh, the commands, herdr/bin/autopilot, herdr/bin/merge-current
 glow  = "3.0.0"   # herdr-file-viewer's Markdown renderer (herdr/README.md)

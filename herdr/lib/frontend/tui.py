@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
+import frontend
 from . import AT_REST, BUSY, ENDED, Failed, Worker
 
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
@@ -88,7 +89,7 @@ def focus_session(session):
 def open_session(name, directory, args, dry=False):
     # The autopilot may have opened the repo's workspace already: the session
     # then gets a tab in it.
-    space = find_space(name)
+    space = None if dry and not answers() else find_space(name)
     if space:
         create = ["tab", "create", "--workspace", space.id, "--cwd", str(directory),
                   "--label", name, "--focus"]
@@ -99,7 +100,7 @@ def open_session(name, directory, args, dry=False):
         pane = "<new root pane>"
     else:
         pane = herdr(*create)["root_pane"]["pane_id"]
-    start = ["agent", "start", name, "--kind", "claude", "--pane", pane, "--", *args]
+    start = ["agent", "start", name, "--kind", frontend.agent(), "--pane", pane, "--", *args]
     if dry:
         show([HERDR, *start])
         return

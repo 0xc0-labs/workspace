@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+import frontend
 from . import AT_REST, BUSY, ENDED, FRONTEND_ENV, Failed, Worker, machine
 
 HC = "hc"
@@ -261,7 +262,7 @@ def run_command(space, name, directory, program, role, flags, labels=()):
 def start_command(name, directory, args):
     """A session opened by hand. `--keep` and `--rm` are why it is safe to leave
     unattended: README.md, Opening a session by hand."""
-    return run_command(name, name, directory, ["claude", *args], "session", ["--keep", "--rm"])
+    return run_command(name, name, directory, [frontend.agent(), *args], "session", ["--keep", "--rm"])
 
 
 def window_id(target, label):
@@ -411,7 +412,9 @@ def left_as_shell(session):
     carries the name the session was given, and `env` is Claude Code a moment
     before it becomes it."""
     argv = in_front(session.address)
-    return bool(argv) and session.name not in argv and os.path.basename(argv[0]) not in ("claude", "env")
+    return (bool(argv) and session.name not in argv
+            and os.path.basename(argv[0]) not in ("claude", "env", "codex")
+            and not any(os.path.basename(arg) in ("codex", "codex.js") for arg in argv[1:3]))
 
 
 def session_state(session):

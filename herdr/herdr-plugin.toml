@@ -1,4 +1,4 @@
-# The workspace's Herdr plugin: opens a repo's Claude Code session in its own
+# The workspace's Herdr plugin: opens a repo's Codex session in its own
 # Herdr workspace, and turns a repo's autopilot on or off (README.md). Linked
 # in place, once per machine:
 #   herdr plugin link ~/git/github/0xc0-homelab/workspace/herdr

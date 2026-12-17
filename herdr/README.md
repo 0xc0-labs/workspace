@@ -2,7 +2,7 @@
 
 The workspace's [Herdr](https://herdr.dev) integration: a plugin for its
 terminal app and a mod for its desktop app, both called `0xc0-workspace`. One
-key opens a repo's Claude Code session in its own Herdr workspace, or the
+key opens a repo's Codex session in its own Herdr workspace, or the
 orchestrator. Another turns a repo's autopilot on or off: the autopilot
 works the repo's Ready issues, one fresh session per issue, each in its own
 tab and worktree, and turns itself off when nothing is left
@@ -18,6 +18,57 @@ another machine, below).
 Herdr also runs one third-party plugin the workspace installs, the file
 viewer (File viewer, below).
 
+## Codex
+
+For a fresh machine run `./bootstrap.sh` from the workspace. On an existing
+checkout with the org repos already present, run `mise install` and
+`tools/prepare-agent-skills`. The latter reads the pinned commit from
+`claude-config` and keeps the checkout under the ignored `.agent-skills/`.
+Run it again after a pin change. Make sure Herdr's shell can resolve
+`codex` from mise. Sign in with `mise exec -- codex login` if needed.
+
+Open `./tools/codex` in the workspace. Review project trust and the hooks
+with `/hooks` before using the autopilot. Restart the session after approving
+hooks. Repeat the review if Codex flags a new project or changed hook.
+The scripts leave trust and account settings to the operator.
+
+| From the workspace | Result |
+|---|---|
+| `./tools/codex` | Interactive workspace session without Herdr |
+| `./tools/codex '$repo-status'` | Summarize local Git state |
+| `./tools/codex '$project-status'` | Summarize project 1 |
+| `./tools/codex '$repo-branch feat/example gitops vault'` | Create the named branch in those repos |
+| `cd gitops && ../tools/codex` | Interactive repo session without taking an issue |
+| `herdr/bin/open-session .` | Open or focus the orchestrator |
+| `herdr/bin/open-session gitops` | Open or focus the repo worker |
+| `herdr/bin/autopilot run gitops --dry-run` | Inspect one round without claims or launches |
+
+Use the wrapper or Herdr inside a nested repo. The launcher sets the project
+root marker to `herdr/autopilot.conf` and adds `CLAUDE.md` as a fallback for
+repo instructions. This includes the workspace's `AGENTS.md`, skills and
+trusted hooks in linked worktrees too. Bare `codex` inside a repo can stop at
+its own Git root. The CLI runs with workspace writes and on-request approvals.
+A worker can wait for network, Git or trust approval. Check its tab.
+
+Context7 is configured in packages and artistlabco.com. Cauce gets Chrome
+DevTools in an isolated headless browser. The launcher lists reviewed commands
+in `lib/frontend/codex.py`. Run `tools/check-codex` from the workspace after
+bootstrap to compare them with repo manifests and check the loaded instructions,
+skills, linked worktree and hook adapter without a model request. Run
+`herdr/bin/autopilot --self-test` for the Herdr backends.
+
+The board hook and command checks use the local `claude-config` checkout.
+The patch adapter checks each changed path, including move destinations.
+These checks supplement the sandbox. Claude's file read permissions and
+plugin-specific tools do not transfer. The org's sensitive-file restrictions
+also appear in `AGENTS.md`. The issue report carries handoffs between sessions.
+
+To use Claude Code again put the single word `claude` in the ignored
+`herdr/agent.local.conf` and run bootstrap. Use `codex` to switch back.
+Set the same choice at both ends of a remote setup. Stop pilots before
+switching and close existing sessions when safe. The picker focuses an open
+session by name regardless of the program it runs.
+
 ## Autopilot
 
 `bin/autopilot start <repo>`, or picking a repo from the key, gives the
@@ -26,33 +77,18 @@ which logs a line for everything it does. In the desktop app that tab is a
 terminal of the app's core (The autopilot in the app, below). It first gets
 the repo's clone ready, as `bin/autopilot prepare <repo>` does:
 
-- it clones the repo into the workspace if it is missing. The clone stays:
-  its path holds every worktree session's plugin records, memory and
-  approvals;
+- it clones the repo into the workspace if it is missing. The clone stays in place.
 - it moves the clone to an up-to-date `main`, from a branch origin no longer
   has and with nothing uncommitted. A branch origin still has, or uncommitted
   work, is someone's: it leaves it and says so;
-- it installs the plugins the repo enables that have no record for its path,
-  and updates each one of the org's marketplace (`@0xc0-labs`) that its
-  `.claude/settings.json` enables, which Claude Code would otherwise update
-  only after a session had started on the old one;
-- it trusts the clone in Claude Code, as accepting "Do you trust the files
-  in this folder?" there would: `hasTrustDialogAccepted` for its path in
-  `~/.claude.json`, or `$CLAUDE_CONFIG_DIR/.claude.json`. A repo the org
-  added later had no such record, so its first session, or its autopilot's
-  first, stopped at that dialog until the operator accepted it by hand, and
-  the org's repos are trusted (operator decision, 2026-10-12; #136). It
-  trusts only a clone whose origin is in `0xc0-labs`, the workspace
-  included, and its worktree sessions run on its entry. A clone already
-  trusted leaves the file untouched; otherwise it sets that flag alone,
-  under Claude Code's own lock on the file (`.claude.json.lock`), through a
-  temporary file renamed over it, since running sessions write it too.
+- it checks that mise can run Codex. The optional Claude backend keeps its
+  plugin installation and Claude project trust setup.
 
 Then, every minute, it:
 
 1. closes the tab of each session that printed its last line,
    `work-issue: done <repo>#<n>` or `work-issue: stopped <repo>#<n>: <reason>`,
-   alone on its line (only whitespace and Claude Code's `⏺` bullet may come
+   alone on its line (only whitespace and a `•` or `⏺` bullet may come
    before it; a sentence that quotes it does not count; a panel Claude Code
    draws beside the conversation does not matter, since a line is read only
    up to the panel's border `│`, and the line inside the panel does not
@@ -77,9 +113,12 @@ Then, every minute, it:
    Ready issues blocked by nothing open, by priority, then number:
 
    ```sh
-   claude --permission-mode auto --settings .worktrees/.hooks.json \
-     -n <name>-<n> -w <name>-<n> "/0xc0:work-issue <repo>#<n>"
+   codex <workspace options> '$work-issue <repo>#<n>'
    ```
+
+   The pilot fetches origin and creates a detached worktree at
+   `origin/main` under `.worktrees/<name>-<n>`. An existing worktree holds
+   that issue back. A failed claim removes the new, unused worktree.
 
    Right before it starts a session, the autopilot moves the issue to In
    Progress on the board (`gh project item-edit`, by the issue's URL), so the
@@ -87,65 +126,8 @@ Then, every minute, it:
    the session is not started in that round and the next retries it. The
    `work-issue` skill keeps its own claim step for sessions started by hand.
 
-   A round that starts a session updates first, once, each plugin of the
-   org's marketplace that the repo enables, not only `0xc0`: a session loads
-   its plugins on disk when it starts and lives for one issue, and Claude
-   Code's own update reaches only the next session (#124, #221). Autopilots
-   take turns at it under a lock in `~/.cache/0xc0/`, and skip the
-   marketplace update when another did it under two minutes ago (#132).
-
-   Auto mode lets the session work unattended: a classifier approves
-   routine commands and blocks risky ones, and the repo's `deny` rules
-   still hold.
-
-   Each session runs with `OXC0_AUTOPILOT=1`, so the `0xc0` plugin's board
-   hook skips the whole-board read it does not need (claude-config#71).
-
-   `.hooks.json`, which the autopilot writes, declares the `0xc0` plugin's
-   worktree scripts from the workspace's `claude-config` checkout as the
-   session's `WorktreeCreate` and `WorktreeRemove` hooks: they place the
-   worktree at `.worktrees/<name>-<n>/` in the workspace, detached at
-   `origin/main`. They come through `--settings` because Claude Code creates
-   a `-w` worktree before it loads the plugins' hooks. If an issue's worktree
-   is still there, kept from an earlier session, the autopilot does not start
-   that issue and does not count it as started: it logs the worktree's path
-   when it first sees it, then every ten minutes, and starts the issue on the
-   round after the worktree is gone, with no board change and no restart
-   (#166).
-
-   The same file declares `"attribution": {"commit": "", "pr": "",
-   "sessionUrl": false}`, which stops Claude Code from reminding the session
-   to end its commits and pull requests with a `Co-Authored-By`, a «Generated
-   with» line or a `Claude-Session` link. The rule is
-   [`CLAUDE.md`](../CLAUDE.md)'s (Commits); the key makes a session not weigh
-   a reminder against it (#372). It is spelled out, not `false`, because a
-   Claude Code before 2.1.281 skips the whole file that holds `false`. A
-   session's own file, below, carries it too.
-
-   **Choosing a session's model and effort.** A session runs on the repo's
-   settings: the model and effort of its committed `.claude/settings.json`
-   (Models, below). To run one issue on others, set the issue's board item
-   before it turns Ready: `Model` (`Opus`, `Sonnet` or `Haiku`) and `Effort`
-   (`High`, `Medium` or `Low`), in the item's row on the board or with
-   `gh project item-edit 1 --owner 0xc0-labs --url <issue's URL> --field Model
-   --value Opus`, as the pilot moves an issue to In Progress. Either may be
-   left empty: an empty field keeps the repo's value, and an item that sets
-   neither starts exactly as above. The two fields come in the board read of
-   every round, so they cost no request. An option the pilot does not know,
-   one added to the board later, asks for nothing.
-
-   For an item that sets either, `--settings` names a file of the session's
-   own, `.worktrees/.<name>-<n>.json`, instead of `.hooks.json`: the same hooks
-   and, for what is set, `model` (`opus`, `sonnet`, `haiku`) and `effortLevel`
-   (`high`, `medium`, `low`). Claude Code ranks `--settings` above the repo's
-   `.claude/settings.json`, so they win for that session alone: no repo's
-   `.claude/` changes, no environment variable carries them to a later
-   session, and two sessions with different choices never share a file. The
-   pilot removes the file when it closes the session's tab. The log says what
-   it chose when it is not the repo's, `gitops#688: started gitops-688 on opus,
-   high`, or `on high effort` when only the effort is set (#296). The
-   choice is read when the session starts: a running session keeps its own,
-   and a session opened by hand, `claude -n <name>`, keeps the repo's.
+   Each session runs with `OXC0_AUTOPILOT=1` so the board hook skips the
+   full project read. See Models below for per-issue settings.
 
 After a round with no session tab and nothing Ready on the board, it closes
 its own tab. The board is read fresh in that round, after the finished
@@ -249,11 +231,10 @@ and nothing else different. Each is made in the background, with no parent
 and no notes (`--no-parent --no-notify`), so the focus does not move:
 
 ```sh
-hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <repo's directory> \
+hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <issue worktree> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-<n> \
   --label oxc0.space=<name> --label oxc0.role=worker --label oxc0.issue=<n> \
-  -- env OXC0_AUTOPILOT=1 claude --permission-mode auto --settings <workspace>/.worktrees/.hooks.json \
-     -n <name>-<n> -w <name>-<n> "/0xc0:work-issue <repo>#<n>"
+  -- env OXC0_AUTOPILOT=1 codex <workspace options> '$work-issue <repo>#<n>'
 
 hc run --bg --no-parent --no-notify --json --name <name>-autopilot --cwd <cwd> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-autopilot \
@@ -261,8 +242,7 @@ hc run --bg --no-parent --no-notify --json --name <name>-autopilot --cwd <cwd> \
   -- env OXC0_HERDR_FRONTEND=app <workspace>/herdr/bin/autopilot run <repo's directory>
 ```
 
-When the board chose the session's model or effort, `--settings` names its own
-file there too (Autopilot, above). The arguments run as given, with no shell
+The arguments run as given, with no shell
 in between, and the core gives a terminal its own environment, not the
 caller's: that is why the variables go through `env`. A session has `--keep`,
 so that the core never runs its command again by itself, which would start a
@@ -288,8 +268,7 @@ the new shell never reports; its row is `live` and stays with no `status`,
 like a session still starting. `hc ls` does not say what runs in front, but
 `hc get` does, in `foreground`: for a session that reports nothing, the pilot
 asks `hc get` and takes the session as ended when the command line in front
-is neither Claude Code's, which carries the name the session was given
-(`-n <name>`), nor `env`, which is it for a moment before it becomes it. That
+has stopped running Codex, Claude Code or their launcher. That
 is one of the two places the pilot runs `hc get`, the other being a live loop's
 terminal (below): it drops the answer's `screen`, the terminal's whole text, as
 it reads it, and a call that fails never says what it wrote, only the `error`
@@ -370,9 +349,9 @@ core is the operator's, and it ends every session, so it was not tried.
 ## Opening a session by hand
 
 Pick a repo, and a tab named after it opens in its Herdr workspace, or a new
-workspace, with `claude -n <name> "/0xc0:work-issue"`: the session takes that
+workspace, with `codex <workspace options> '$work-issue'`: the session takes that
 repo's Ready issue of highest priority, and the next when it finishes. Pick
-the workspace, and the orchestrator opens: `claude -n orchestrator`. A
+the workspace, and the orchestrator opens: `codex <workspace options>`. A
 session already open is focused, not opened twice, in whichever front end it
 lives.
 
@@ -446,10 +425,10 @@ A session opened by hand is a core terminal:
 hc run --bg --keep --rm --no-parent --no-notify --json --name <name> --cwd <dir> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name> \
   --label oxc0.space=<name> --label oxc0.role=session \
-  -- claude -n <name> "/0xc0:work-issue"
+  -- codex <workspace options> '$work-issue'
 ```
 
-The orchestrator's is `claude -n orchestrator`, with no prompt. Each part has
+The orchestrator's is `codex <workspace options>`, with no prompt. Each part has
 a reason:
 
 - `herdr.space` and `herdr.tab` place the terminal in the app: a tab of the
@@ -464,7 +443,7 @@ a reason:
 - `--keep`: without it the core runs a lost program's command again, which
   here would start a new conversation by itself; with it, a shell takes its
   place.
-- `--rm`: when Claude Code exits, the app closes the tab, and the space when
+- `--rm`: when Codex exits, the app closes the tab, and the space when
   it was its last tab. No shell stays behind, unlike in the TUI, where a tab
   outlives its session, and nothing finished is left in the core.
 
@@ -612,7 +591,7 @@ on a machine of his own instead, and be opened, focused and followed from the
 app's window here, with the same keys, the same names and the same autopilot
 (operator decision, 2026-12-06; workspace#350). The machine is `vm-dev-01`,
 reached by the SSH host of that name, made by hand and outside `infrastructure`.
-It holds the workspace, with every repo cloned, `mise`, Claude Code, `hc`, and
+It holds the workspace, with every repo cloned, `mise`, Codex, `hc`, and
 no desktop app and no window. With no machine named, nothing here changes.
 
 A session is an `hc` terminal either way, so the machine only changes whose core
@@ -657,8 +636,8 @@ hc machine ls
 `--install` copies `hc` there when it has none. `hc machine ls` says `connected`
 for it. What must be on the machine, once: the workspace at the path of the
 file, with `./bootstrap.sh` run from it (it clones every repo, installs the tools
-and the plugins, and prepares each repo for its sessions); Claude Code signed in,
-with `claude` and `/login`, since a session needs its own sign-in and no
+and the plugins, and prepares each repo for its sessions); Codex signed in,
+with `codex login`, since a session needs its own sign-in and no
 credential is copied from here; and `gh` signed in, which the autopilot's reads
 of the board need. The machine's copy of `herdr/` is the one its loops run and
 restart on (Autopilot, above): a pull of `main` there is how a change to it
@@ -722,7 +701,7 @@ the terminal you are in.
 - The file viewer, `bin/merge-current` and `bin/skill-usage` stay on this
   computer: they read this checkout, its transcripts and `gh`.
 - A session on the machine reads the machine's files: its `mise`, its
-  `claude`, its plugins and its sign-in. Nothing of this computer's paths reaches
+  `codex`, its skills and its sign-in. Nothing of this computer's paths reaches
   it.
 - Moving a session that runs here to the machine, and `herdr --remote`, which
   works with none of this, are not done.
@@ -763,28 +742,16 @@ are stand-ins of the documented shape (`hc schema`, `MachineView`).
 
 ## Models
 
-Herdr passes no model flag. Each repo's committed `.claude/settings.json`
-decides its sessions' model: Opus at xhigh effort for the workspace's
-orchestrator; Sonnet at medium effort for every repo's sessions, and Sonnet
-for their subagents. A session started by Herdr, the autopilot or by hand, on
-any machine, runs the same, whatever the user's own settings say. Every
-session had run Opus with the 1M context and burned the plan's usage
-(operator decisions, 2026-10-12; workspace#145). No session sets a compact
-window of its own: each compacts where Claude Code does by default (operator
-decision, 2026-12-04; workspace#333). A running session keeps its model until
-it ends.
-
-The one exception is a session the autopilot starts for an issue whose board
-item sets `Model` or `Effort`: those two settings, from a file of the session's
-own, outrank the repo's for that session alone (Choosing a session's model and
-effort, in Autopilot, above; #296).
+Codex uses the operator's configured model. A board item with Low, Medium
+or High effort sets `model_reasoning_effort` for that worker only. Opus,
+Sonnet and Haiku apply only to the Claude backend, which keeps the repo's
+`.claude/settings.json` defaults and per-issue overrides.
 
 ## Names
 
 A repo's name is its own as Herdr takes an agent's (`[a-z][a-z0-9_-]`): dots
 to dashes, a leading dot dropped. An issue's session adds the issue's number.
-The same name goes to Herdr and to `claude -n`, so the orchestrator finds a
-session by it.
+The orchestrator finds sessions by their Herdr names.
 
 | Directory | Repo's workspace and session | An issue's session |
 |---|---|---|
@@ -845,6 +812,9 @@ holds: it does not protect against a tag that is published again, which
 would bring a new binary and its new checksums together (workspace#157).
 
 ## Skill usage
+
+This transcript report covers Claude Code only. For Codex use the Skills and
+Reviews lines in the issue report.
 
 `bin/skill-usage [--since <days>] [--repo <name>]` prints which skills and
 subagents the workspace's Claude Code sessions used, by repo and by issue
@@ -1038,8 +1008,7 @@ also installs the renderers the file viewer needs (File viewer, above). It has
 mise trust every config under
 `~/git/github/0xc0-homelab/`, so a new worktree's `mise.toml` asks for no
 `mise trust`, creates `.worktrees/`, and runs `bin/autopilot prepare` for
-every org repo and for the workspace, which also trusts each in Claude Code
-(Autopilot, above).
+every org repo and for the workspace. See Codex above for trust and sign-in.
 
 It also leaves the machine able to install the org's private packages
 (`.github`'s README, Shared packages, step 5): it keeps any

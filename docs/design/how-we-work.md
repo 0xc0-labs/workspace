@@ -3,6 +3,12 @@
 Part of the closed design ([the index](../design.md)): not reopened without
 an explicit decision from the operator.
 
+**Codex (workspace#381, 2026-12-17).** Herdr now starts Codex by default.
+[AGENTS.md](../../AGENTS.md) defines how Codex applies this workflow.
+[Herdr](../../herdr/README.md) owns the launch commands and setup. Independent
+sessions hand off through the issue and its reports. Claude-specific commands,
+messaging, plugin settings and billing below describe the optional Claude backend.
+
 One orchestrator session in the workspace and one session per repo, instead
 of one session in the workspace editing every repo (operator decision,
 2026-10-10; workspace#74).

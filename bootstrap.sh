@@ -101,12 +101,14 @@ else
   echo "==> herdr-app: skipped, the desktop app is not installed (herdr-app is not in PATH): no mod"
 fi
 
-# Each clone: cloned if missing, on an up-to-date main unless someone works
-# in it, with its plugins installed for its path, and trusted by Claude Code
-# (workspace#106, #115, #136).
+# Clone the org repositories before resolving the marketplace revision.
 for repo in .github claude-config infrastructure gitops vault packages offby1.cc artistlabco.com matchmark matchmark-config matchmark-playground cauce; do
   echo "==> $repo"
   herdr/bin/autopilot prepare "$repo"
 done
-echo "==> workspace: plugins and trust"
+echo "==> workspace: session tools"
 herdr/bin/autopilot prepare .
+if [[ ! -f herdr/agent.local.conf || "$(cat herdr/agent.local.conf)" == codex ]]; then
+  tools/prepare-agent-skills
+  echo "Open ./tools/codex and review /hooks before starting an autopilot."
+fi
