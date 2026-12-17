@@ -657,15 +657,29 @@ says: an [accepted risk](../accepted-risks.md) until Zitadel (operator
 decision, 2026-11-20; workspace#260). **The factory worker** is one
 Deployment of the application, `factory-worker`, that takes runs from that
 Temporal and runs each agent through the namespace's gateway
-(0xc0-labs/gitops#468). The operator's own workspace runs on the Claude Agent
-SDK, paid by the operator's Claude subscription (operator decision,
-2026-11-19; the harness is chosen per workspace, as
-[`matchmark`'s `docs/platform/workspaces.md`](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md)
-records it): the worker reads that subscription's token from Vault,
-`apps/matchmark/claude-subscription`, which the operator writes, and nothing
-else mounts it
-([the worker](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md#the-factory-worker),
-[the route](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md#the-subscription-route)).
+(0xc0-labs/gitops#468).
+
+**Matchmark will use Pydantic AI as its only agent runtime** (operator
+decision, 2026-12-17, workspace#387). Coding tasks will move from the
+Claude Agent SDK to Coder, which already uses Pydantic AI. Every model
+request must pass through Matchmark's gateway, including requests from
+Coder in its sandbox. This supersedes the 2026-11-19 choice to run the
+operator's workspace on the SDK using a Claude subscription.
+
+**OpenAI is the first provider for the operator's workspace.** Matchmark
+remains independent of the model provider. The first integration will use
+a personal OpenAI connection via OAuth
+([matchmark#413](https://github.com/0xc0-labs/matchmark/issues/413)).
+Each user must consent separately and keep personal credentials private.
+No OpenAI API keys need to be provisioned at this stage. This decision
+does not initiate hosted model calls or trigger a deployment.
+
+Matchmark's [agent standard](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/agent-standard.md)
+and [workspace design](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md)
+describe the product rules. The [subscription token risks](../accepted-risks.md)
+remain open until the deployed worker and sandboxes have switched over and
+the operator has retired the token.
+
 **The gateway answers over WARP under the API's name**,
 `api.matchmark.int.0xc0.cc`, for the model routes alone, so that `mm`,
 Matchmark's command, runs an agent from the operator's machine through the
