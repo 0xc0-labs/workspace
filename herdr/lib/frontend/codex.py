@@ -9,6 +9,25 @@ CONFIG = ['-c', 'project_root_markers=["herdr/autopilot.conf"]',
           '-c', 'project_doc_max_bytes=131072']
 
 
+def command(workspace, directory, args, *, batch=False):
+    # Herdr Core inherits mise, but not the tools activated by an interactive shell.
+    cli = ["codex", "exec"] if batch else ["codex"]
+    return ["mise", "exec", "-C", str(workspace), "--", *cli, "-C", str(directory), *args]
+
+
+def worker_command(workspace, checkout, worktree, issue, effort):
+    args = arguments(issue, effort, checkout.name)
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    if not (home / "herdr-worker.config.toml").is_file():
+        fallback = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
+        return command(workspace, worktree, [*fallback, *args])
+    git = checkout / ".git"
+    paths = (git, git / "worktrees" / worktree.name)
+    rules = ",".join(f'{json.dumps(str(path), ensure_ascii=False)}="write"' for path in paths)
+    return command(workspace, worktree, ["--profile", "herdr-worker", "-c",
+                                        f"permissions.herdr.filesystem={{{rules}}}", *args], batch=True)
+
+
 def mcp(repo):
     # Only the reviewed servers. Never execute arbitrary commands from a branch's .mcp.json.
     if repo in ("packages", "artistlabco.com"):
@@ -22,7 +41,7 @@ def mcp(repo):
 
 
 def arguments(issue=None, effort=None, repo=None):
-    args = [*CONFIG, "--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
+    args = list(CONFIG)
     server = mcp(repo)
     if server:
         name, program, argv = server
