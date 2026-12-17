@@ -1791,10 +1791,15 @@ def app_worker_cases():
                       [".github #7", "offby1.cc #8", "artistlabco.com #9"]))
         launch(Path("/ws/offby1.cc"), "offby1.cc", app.Space("offby1-cc"), "offby1-cc-8", 8, {}, True)
         dotted, labels, _, _ = begin.call_args.args
-        cases.append(("dotted checkout and normalized worktree stay distinct",
-                      (str(WORKTREES / "offby1-cc-8") in dotted, labels[-1][-1],
+        for args, checkout, session in ((program, "gitops", "gitops-19"), (dotted, "offby1.cc", "offby1-cc-8")):
+            cli = args.index("codex")
+            cases.append((f"{checkout} terminal starts in the repo and Codex works in the issue worktree",
+                          (args[args.index("--cwd") + 1], args[cli + 1:cli + 3]),
+                          (f"/ws/{checkout}", ["-C", str(WORKTREES / session)])))
+        cases.append(("dotted repo keeps its issue and tab title",
+                      (labels[-1][-1],
                        dotted[-1].startswith("$work-issue offby1.cc#8\n"), '"#8"' in dotted[-1]),
-                      (True, "#8", True, True)))
+                      ("#8", True, True)))
         cases.append(("worker keeps issue labels, profile, scoped Git access and interactive CLI",
                       (all(arg in program for arg in ("herdr.space=oxc0-gitops", "herdr.tab=oxc0-gitops-19",
                           "oxc0.space=gitops", "oxc0.role=worker",
@@ -2031,7 +2036,8 @@ def launch_codex(d, repo, space, session, n, chosen, dry):
     env = {"OXC0_AUTOPILOT": "1"}
     if os.environ.get("CODEX_HOME"):
         env["CODEX_HOME"] = os.environ["CODEX_HOME"]
-    frontend.start_session(space, session, wt, command, env, dry=dry)
+    # Core infers the repo space from the terminal cwd. Codex uses -C for the worktree.
+    frontend.start_session(space, session, d if interactive else wt, command, env, dry=dry)
     if not dry:
         log(f"{repo}#{n}: started {session} in {wt}" + (f" on {effort} effort" if effort else ""))
     return True

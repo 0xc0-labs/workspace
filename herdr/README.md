@@ -285,10 +285,10 @@ and nothing else different. Each is made in the background, with no parent
 and no notes (`--no-parent --no-notify`), so the focus does not move:
 
 ```sh
-hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <issue worktree> \
+hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <repo> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-<n> \
   --label oxc0.space=<name> --label oxc0.role=worker --label oxc0.issue=<n> \
-  -- env OXC0_AUTOPILOT=1 mise exec -C <workspace> -- codex -C <checkout> <workspace options> '$work-issue <repo>#<n>'
+  -- env OXC0_AUTOPILOT=1 mise exec -C <workspace> -- codex -C <issue worktree> <workspace options> '$work-issue <repo>#<n>'
 
 hc run --bg --no-parent --no-notify --json --name <name>-autopilot --cwd <cwd> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-autopilot \
@@ -517,8 +517,10 @@ says.
 
 ## Issue workers in the app
 
-Each worker opens in its repo's space alongside the pilot. For example,
-the tab for `matchmark#413` is named `#413` locally and remotely. The launch
+Each worker opens in its repo's space alongside the pilot. Core starts the
+terminal in the primary repo so the app can infer the space name even when
+only worker tabs remain. Codex uses `-C` to work in the issue worktree.
+For example, the tab for `matchmark#413` is named `#413` locally and remotely. The launch
 prompt asks Codex to set its session title to `#413` when the title tool is
 available and keep it after opening a PR. The Core name stays `matchmark-413`.
 
