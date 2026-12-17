@@ -109,6 +109,6 @@ done
 echo "==> workspace: session tools"
 herdr/bin/autopilot prepare .
 if [[ ! -f herdr/agent.local.conf || "$(cat herdr/agent.local.conf)" == codex ]]; then
-  tools/prepare-agent-skills
-  echo "Open ./tools/codex and review /hooks before starting an autopilot."
+  tools/codex/prepare-agent-skills
+  echo "Open ./tools/codex/run and review /hooks before starting an autopilot."
 fi

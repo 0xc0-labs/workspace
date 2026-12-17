@@ -22,37 +22,38 @@ viewer (File viewer, below).
 
 For a fresh machine run `./bootstrap.sh` from the workspace. On an existing
 checkout with the org repos already present, run `mise install` and
-`tools/prepare-agent-skills`. The latter reads the pinned commit from
+`tools/codex/prepare-agent-skills`. The latter reads the pinned commit from
 `claude-config` and keeps the checkout under the ignored `.agent-skills/`.
 Run it again after a pin change. Make sure Herdr's shell can resolve
 `codex` from mise. Sign in with `mise exec -- codex login` if needed.
 
-Open `./tools/codex` in the workspace. Review project trust and the hooks
+Open `./tools/codex/run` in the workspace. Review project trust and the hooks
 with `/hooks` before using the autopilot. Restart the session after approving
 hooks. Repeat the review if Codex flags a new project or changed hook.
 The scripts leave trust and account settings to the operator.
 
 | From the workspace | Result |
 |---|---|
-| `./tools/codex` | Interactive workspace session without Herdr |
-| `./tools/codex '$repo-status'` | Summarize local Git state |
-| `./tools/codex '$project-status'` | Summarize project 1 |
-| `./tools/codex '$repo-branch feat/example gitops vault'` | Create the named branch in those repos |
-| `cd gitops && ../tools/codex` | Interactive repo session without taking an issue |
+| `./tools/codex/run` | Interactive workspace session without Herdr |
+| `./tools/codex/run '$repo-status'` | Summarize local Git state |
+| `./tools/codex/run '$project-status'` | Summarize project 1 |
+| `./tools/codex/run '$repo-branch feat/example gitops vault'` | Create the named branch in those repos |
+| `cd gitops && ../tools/codex/run` | Interactive repo session without taking an issue |
 | `herdr/bin/open-session .` | Open or focus the orchestrator |
 | `herdr/bin/open-session gitops` | Open or focus the repo worker |
 | `herdr/bin/autopilot run gitops --dry-run` | Inspect one round without claims or launches |
 
 Use the wrapper or Herdr inside a nested repo. The launcher sets the project
 root marker to `herdr/autopilot.conf` and adds `CLAUDE.md` as a fallback for
-repo instructions. This includes the workspace's `AGENTS.md`, skills and
+repo instructions. Where a child has its own `AGENTS.md`, Codex loads it
+first and follows its link to local guidance. This includes the workspace's `AGENTS.md`, skills and
 trusted hooks in linked worktrees too. Bare `codex` inside a repo can stop at
 its own Git root. The CLI runs with workspace writes and on-request approvals.
 A worker can wait for network, Git or trust approval. Check its tab.
 
 Context7 is configured in packages and artistlabco.com. Cauce gets Chrome
 DevTools in an isolated headless browser. The launcher lists reviewed commands
-in `lib/frontend/codex.py`. Run `tools/check-codex` from the workspace after
+in `lib/frontend/codex.py`. Run `tools/codex/check` from the workspace after
 bootstrap to compare them with repo manifests and check the loaded instructions,
 skills, linked worktree and hook adapter without a model request. Run
 `herdr/bin/autopilot --self-test` for the Herdr backends.

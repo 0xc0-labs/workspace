@@ -6,8 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "tools/codex"
+ROOT = Path(__file__).resolve().parents[2]
+CLI = ROOT / "tools/codex/run"
 
 
 def check_context(directory):
@@ -17,7 +17,12 @@ def check_context(directory):
     for skill in ("work-issue", "orchestrate", "repo-status", "project-status", "repo-branch",
                   "vault-secret", "test-driven-development", "hexagonal-architecture"):
         assert f"{skill}/SKILL.md" in prompt, (directory, skill)
-    local = directory / "CLAUDE.md"
+    local = directory / "AGENTS.md"
+    legacy = directory / "CLAUDE.md"
+    if not local.exists():
+        local = legacy
+    elif directory != ROOT and legacy.exists():
+        assert "CLAUDE.md" in local.read_text() or local.samefile(legacy), local
     if directory != ROOT and local.exists():
         assert json.dumps(local.read_text()[:100], ensure_ascii=False)[1:-1] in prompt, local
     manifest = directory / ".mcp.json"
@@ -68,5 +73,7 @@ with tempfile.TemporaryDirectory() as home:
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
                         "commit", "--quiet", "--no-gpg-sign", "-m", "test"], cwd=repo, check=True)
         subprocess.run(["git", "worktree", "add", "--quiet", "--detach", temp], cwd=repo, check=True)
+        check_context(Path(temp))
+        (Path(temp) / "AGENTS.md").write_text("Read CLAUDE.md in this checkout first.\n")
         check_context(Path(temp))
     check_hooks()
