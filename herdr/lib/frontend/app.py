@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 import frontend
+from . import codex
 from . import AT_REST, BUSY, ENDED, FRONTEND_ENV, Failed, Worker, machine
 
 HC = "hc"
@@ -262,7 +263,10 @@ def run_command(space, name, directory, program, role, flags, labels=()):
 def start_command(name, directory, args):
     """A session opened by hand. `--keep` and `--rm` are why it is safe to leave
     unattended: README.md, Opening a session by hand."""
-    return run_command(name, name, directory, [frontend.agent(), *args], "session", ["--keep", "--rm"])
+    agent = frontend.agent()
+    program = (codex.command(frontend.placed(frontend.ROOT), directory, args)
+               if agent == "codex" else [agent, *args])
+    return run_command(name, name, directory, program, "session", ["--keep", "--rm"])
 
 
 def window_id(target, label):
@@ -408,12 +412,10 @@ def left_as_shell(session):
     """Whether a session that reports nothing has lost its program. `--keep`
     puts a shell in its place (`hc run --help`), which never reports, so
     without this it would be taken for a session still starting for ever.
-    What runs in front of the terminal tells: Claude Code's own command line
-    carries the name the session was given, and `env` is Claude Code a moment
-    before it becomes it."""
+    Both env and mise can still be in the foreground during startup."""
     argv = in_front(session.address)
     return (bool(argv) and session.name not in argv
-            and os.path.basename(argv[0]) not in ("claude", "env", "codex")
+            and os.path.basename(argv[0]) not in ("claude", "env", "mise", "codex")
             and not any(os.path.basename(arg) in ("codex", "codex.js") for arg in argv[1:3]))
 
 

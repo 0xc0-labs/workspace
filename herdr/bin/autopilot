@@ -33,7 +33,7 @@ Every minute, in the space of the front end in use named after the repo's
 session, it closes the tab of each session that printed its last line, or is at
 rest with its issue closed, and starts one session per free slot:
 
-  codex <workspace options> '$work-issue <repo>#<n>'
+  mise exec -C <workspace> -- codex -C <worktree> <workspace options> '$work-issue <repo>#<n>'
 
 Codex uses its configured model and takes Effort from the board when set.
 The optional Claude backend also takes Model from the board.
@@ -1662,7 +1662,8 @@ def codex_cases():
             args, kw = calls.pop()
             wt = WORKTREES / "gitops-19"
             cases.append(("Codex issue session", (args[2], shlex.split(args[3]), args[4], kw),
-                          (wt, ["codex", *codex.arguments("gitops#19", "high")],
+                          (wt, ["mise", "exec", "-C", str(ROOT), "--", "codex", "-C", str(wt),
+                                *codex.arguments("gitops#19", "high")],
                            {"OXC0_AUTOPILOT": "1"}, {"dry": dry})))
             cases.append(("Codex worktree", commands.copy(), [] if dry else [
                 ("git", "fetch", "--quiet", "origin"),
@@ -1672,8 +1673,44 @@ def codex_cases():
         claimed = launch(Path("/ws/gitops"), "gitops", "space", "gitops-19", 19, {}, False)
         cases.append(("Failed Codex claim frees its unused worktree without launching",
                       (claimed, commands[-1], calls), (False, ("git", "worktree", "remove", str(wt)), [])))
-        cases.append(("Codex in the app", app.start_command("gitops", "/ws/gitops", ["$work-issue"])[-2:],
-                      ["codex", "$work-issue"]))
+        cases.append(("Codex in the app", app.start_command("gitops", "/ws/gitops", ["$work-issue"])[-9:],
+                      ["mise", "exec", "-C", str(ROOT), "--", "codex", "-C", "/ws/gitops", "$work-issue"]))
+        with machine_named("remote /remote/ws"):
+            command = app.start_command("gitops", "/remote/ws/gitops", [])
+            cases.append(("Codex on the remote uses that machine's workspace", command[-8:],
+                          ["mise", "exec", "-C", "/remote/ws", "--", "codex", "-C", "/remote/ws/gitops"]))
+        from frontend import tui
+        from unittest.mock import patch
+        output = io.StringIO()
+        with patch.object(tui, "answers", return_value=False), contextlib.redirect_stdout(output):
+            tui.open_session("gitops", "/ws/a repo", ["$work-issue"], dry=True)
+        _, start, rename = output.getvalue().splitlines()
+        cases.append(("Codex in the TUI preserves the prompt and agent name",
+                      (shlex.split(shlex.split(start)[-1]), shlex.split(rename)[1:]),
+                      (["mise", "exec", "-C", str(ROOT), "--", "codex", "-C", "/ws/a repo", "$work-issue"],
+                       ["agent", "rename", "<new root pane>", "gitops"])))
+        with patch.object(app, "in_front", return_value=["/bin/mise", "exec", "-C", "/ws"]):
+            cases.append(("mise starting Codex is busy", app.left_as_shell(app.Session("t9", "gitops")), False))
+
+        for status, replacement, cleaned in [(frontend.ENDED, False, False), (frontend.ENDED, True, False),
+                                             (frontend.AT_REST, True, False), (frontend.AT_REST, False, True)]:
+            first = frontend.Worker(19, "zz-test-19", "old", status)
+            retry = frontend.Worker(19, "zz-test-19", "new", frontend.BUSY)
+            closed = []
+            frontend.backend = types.SimpleNamespace(
+                find_space=lambda name: "space",
+                workers=lambda space, dry: iter([first, retry] if replacement else [first]),
+                session_state=lambda state: state,
+                read_screen=lambda session: "work-issue: done zz-test#19",
+                close_tab=lambda tab, dry=False: closed.append(tab))
+            launched = {19: None}
+            with patch.dict(globals(), read_board=lambda repo: Board([], set())), \
+                    patch.dict(globals(), clean_up=lambda *args: closed.append("cleanup")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                round_(Path("/ws/zz-test"), "zz-test", "zz-test", launched, True)
+            cases.append((f"Codex cleanup {status}, replacement={replacement}",
+                          (closed, launched[19] is None),
+                          (["old", "cleanup"] if cleaned else ["old"], replacement)))
     finally:
         frontend.backend, globals()["claim"], globals()["run"] = saved
     return cases
@@ -1803,7 +1840,7 @@ def verdict(repo, worker):
     return None, False
 
 
-def finish(d, repo, worker, reason, dry):
+def finish(d, repo, worker, reason, dry, shared=False):
     """Closes the tab of a worker whose session is over, and its worktree."""
     n = worker.n
     if dry:
@@ -1811,8 +1848,13 @@ def finish(d, repo, worker, reason, dry):
         frontend.close_tab(worker.tab, dry=True)
     else:
         frontend.close_tab(worker.tab)
-        own_settings(worker.name).unlink(missing_ok=True)
+        if not shared:
+            own_settings(worker.name).unlink(missing_ok=True)
         log(f"{repo}#{n}: {reason}; tab closed")
+    if shared or (reason == "its session exited" and frontend.agent() == "codex"):
+        # A failed exec can leave a clean worktree already reused by a retry.
+        log(f"{repo}#{n}: preserving worktree and branch for recovery")
+        return
     clean_up(d, worker.name, dry)
 
 
@@ -1877,7 +1919,7 @@ def claim(repo, n, dry):
 def launch_codex(d, repo, space, session, n, chosen, dry):
     wt = WORKTREES / session
     effort = chosen.get("effortLevel")
-    command = shlex.join(["codex", *codex.arguments(f"{repo}#{n}", effort, repo)])
+    command = shlex.join(codex.command(ROOT, wt, codex.arguments(f"{repo}#{n}", effort, repo)))
     if not dry:
         run("git", "fetch", "--quiet", "origin", cwd=d)
         WORKTREES.mkdir(exist_ok=True)
@@ -1957,12 +1999,17 @@ def round_(d, repo, name, launched, dry):
             reads.append(read_board(repo))
         return reads[0]
 
+    workers = list(frontend.workers(space, dry))
+    remaining = collections.Counter(worker.n for worker in workers)
+
     def ended(worker, reason):
-        finish(d, repo, worker, reason, dry)
-        launched[worker.n] = now_utc()
+        remaining[worker.n] -= 1
+        finish(d, repo, worker, reason, dry, shared=remaining[worker.n] > 0)
+        if not remaining[worker.n]:
+            launched[worker.n] = now_utc()
 
     busy, resting = set(), []
-    for worker in frontend.workers(space, dry):
+    for worker in workers:
         reason, at_rest = verdict(repo, worker)
         if reason:
             ended(worker, reason)

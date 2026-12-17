@@ -9,6 +9,11 @@ CONFIG = ['-c', 'project_root_markers=["herdr/autopilot.conf"]',
           '-c', 'project_doc_max_bytes=131072']
 
 
+def command(workspace, directory, args):
+    # Herdr Core inherits mise, but not the tools activated by an interactive shell.
+    return ["mise", "exec", "-C", str(workspace), "--", "codex", "-C", str(directory), *args]
+
+
 def mcp(repo):
     # Only the reviewed servers. Never execute arbitrary commands from a branch's .mcp.json.
     if repo in ("packages", "artistlabco.com"):

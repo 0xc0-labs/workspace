@@ -34,8 +34,10 @@ For a fresh machine run `./bootstrap.sh` from the workspace. On an existing
 checkout with the org repos already present, run `mise install` and
 `tools/codex/prepare-agent-skills`. The latter reads the pinned commit from
 `agent-config` and keeps the checkout under the ignored `.agent-skills/`.
-Run it again after a pin change. Make sure Herdr's shell can resolve
-`codex` from mise. Sign in with `mise exec -- codex login` if needed.
+Run it again after a pin change. Herdr needs `mise` on its PATH. Both front ends
+run `mise exec -C <workspace> -- codex -C <checkout>` so the workspace
+selects the pinned CLI and Codex works in the selected checkout. The TUI
+uses `pane run` and names the agent once Herdr detects it. Sign in with `mise exec -- codex login` if needed.
 
 Open `./tools/codex/run` in the workspace. Review project trust and the hooks
 with `/hooks` before using the autopilot. Restart the session after approving
@@ -108,7 +110,10 @@ Then, every minute, it:
    otherwise hold its slot for ever (#274). The log says `its issue is closed`, which is when the
    issue is no longer among the repo's open issues in the board read below.
    A session that is working, or at rest with its issue open, is left.
-   It removes a closed session's worktree if it has no uncommitted changes
+   An unexpected Codex exit leaves the worktree and branch available for
+   recovery. Closing an old tab while a replacement for the same issue
+   exists also preserves them. For a normally completed session, the pilot
+   removes the worktree if it has no uncommitted changes
    and no commit missing from `origin`: a clean worktree whose HEAD is already in
    `origin/main` goes at once, whatever its branch, even one never pushed
    (#166). A branch GitHub deleted when its PR
@@ -123,7 +128,7 @@ Then, every minute, it:
    Ready issues blocked by nothing open, by priority, then number:
 
    ```sh
-   codex <workspace options> '$work-issue <repo>#<n>'
+   mise exec -C <workspace> -- codex -C <checkout> <workspace options> '$work-issue <repo>#<n>'
    ```
 
    The pilot fetches origin and creates a detached worktree at
@@ -244,7 +249,7 @@ and no notes (`--no-parent --no-notify`), so the focus does not move:
 hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <issue worktree> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-<n> \
   --label oxc0.space=<name> --label oxc0.role=worker --label oxc0.issue=<n> \
-  -- env OXC0_AUTOPILOT=1 codex <workspace options> '$work-issue <repo>#<n>'
+  -- env OXC0_AUTOPILOT=1 mise exec -C <workspace> -- codex -C <checkout> <workspace options> '$work-issue <repo>#<n>'
 
 hc run --bg --no-parent --no-notify --json --name <name>-autopilot --cwd <cwd> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-autopilot \
@@ -359,9 +364,9 @@ core is the operator's, and it ends every session, so it was not tried.
 ## Opening a session by hand
 
 Pick a repo, and a tab named after it opens in its Herdr workspace, or a new
-workspace, with `codex <workspace options> '$work-issue'`: the session takes that
+workspace, with `mise exec -C <workspace> -- codex -C <checkout> <workspace options> '$work-issue'`: the session takes that
 repo's Ready issue of highest priority, and the next when it finishes. Pick
-the workspace, and the orchestrator opens: `codex <workspace options>`. A
+the workspace, and the orchestrator opens: `mise exec -C <workspace> -- codex -C <checkout> <workspace options>`. A
 session already open is focused, not opened twice, in whichever front end it
 lives.
 
@@ -435,10 +440,10 @@ A session opened by hand is a core terminal:
 hc run --bg --keep --rm --no-parent --no-notify --json --name <name> --cwd <dir> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name> \
   --label oxc0.space=<name> --label oxc0.role=session \
-  -- codex <workspace options> '$work-issue'
+  -- mise exec -C <workspace> -- codex -C <checkout> <workspace options> '$work-issue'
 ```
 
-The orchestrator's is `codex <workspace options>`, with no prompt. Each part has
+The orchestrator's is `mise exec -C <workspace> -- codex -C <checkout> <workspace options>`, with no prompt. Each part has
 a reason:
 
 - `herdr.space` and `herdr.tab` place the terminal in the app: a tab of the

@@ -6,9 +6,11 @@ import re
 import shlex
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 
 import frontend
+from . import codex
 from . import AT_REST, BUSY, ENDED, Failed, Worker
 
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
@@ -100,7 +102,25 @@ def open_session(name, directory, args, dry=False):
         pane = "<new root pane>"
     else:
         pane = herdr(*create)["root_pane"]["pane_id"]
-    start = ["agent", "start", name, "--kind", frontend.agent(), "--pane", pane, "--", *args]
+    agent = frontend.agent()
+    if agent == "codex":
+        # agent start only runs the canonical executable. Name the detected
+        # agent after mise has replaced itself, even if it is already busy.
+        command = shlex.join(codex.command(frontend.ROOT, directory, args))
+        if dry:
+            show([HERDR, "pane", "run", pane, command])
+            show([HERDR, "agent", "rename", pane, name])
+            return
+        run(HERDR, "pane", "run", pane, command)
+        deadline = time.monotonic() + 30
+        while True:
+            result = subprocess.run([HERDR, "agent", "rename", pane, name], capture_output=True, text=True)
+            if result.returncode == 0:
+                return
+            if time.monotonic() >= deadline:
+                raise Failed(f"could not name Codex in {pane}: {result.stderr.strip()}")
+            time.sleep(0.25)
+    start = ["agent", "start", name, "--kind", agent, "--pane", pane, "--", *args]
     if dry:
         show([HERDR, *start])
         return
