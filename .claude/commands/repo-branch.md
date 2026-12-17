@@ -7,7 +7,7 @@ allowed-tools: Bash
 Create the branch `$1` in the repos given after it. With no repos named, ask
 which ones the change touches — do not default to all of them.
 
-Cross-repo rules from `CLAUDE.md` that apply here:
+Cross-repo rules from `AGENTS.md` that apply here:
 
 - One branch per repo, **the same name in all of them**.
 - Never a commit that crosses repos.

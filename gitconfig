@@ -1,4 +1,4 @@
-# Wired in by a single includeIf in ~/.gitconfig: see CLAUDE.md, "Git identity".
+# Wired in by a single includeIf in ~/.gitconfig: see AGENTS.md, "Git identity".
 
 [user]
 	name = sergioaten

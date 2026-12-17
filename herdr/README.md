@@ -43,12 +43,11 @@ The scripts leave trust and account settings to the operator.
 | `herdr/bin/open-session gitops` | Open or focus the repo worker |
 | `herdr/bin/autopilot run gitops --dry-run` | Inspect one round without claims or launches |
 
-Use the wrapper or Herdr inside a nested repo. The launcher sets the project
-root marker to `herdr/autopilot.conf` and adds `CLAUDE.md` as a fallback for
-repo instructions. Where a child has its own `AGENTS.md`, Codex loads it
-first and follows its link to local guidance. This includes the workspace's `AGENTS.md`, skills and
-trusted hooks in linked worktrees too. Bare `codex` inside a repo can stop at
-its own Git root. The CLI runs with workspace writes and on-request approvals.
+Claude Code and Codex share a single `AGENTS.md` in each checkout. Use the
+wrapper or Herdr inside a nested repo. The launcher sets the project root
+marker to `herdr/autopilot.conf` so Codex loads the workspace and local
+guides, skills and trusted hooks even in linked worktrees. Bare `codex`
+inside a repo can stop at its own Git root. The CLI runs with workspace writes and on-request approvals.
 A worker can wait for network, Git or trust approval. Check its tab.
 
 Context7 is configured in packages and artistlabco.com. Cauce gets Chrome
