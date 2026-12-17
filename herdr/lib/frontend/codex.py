@@ -15,16 +15,12 @@ def command(workspace, directory, args, *, batch=False):
     return ["mise", "exec", "-C", str(workspace), "--", *cli, "-C", str(directory), *args]
 
 
-def issue_title(repo, number):
-    return f"{repo} · issue #{number}"
-
-
 def worker_command(workspace, checkout, worktree, issue, effort, *, interactive=False):
     args = arguments(issue, effort, checkout.name)
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     profile = (home / "herdr-worker.config.toml").is_file()
-    if interactive or not profile:
-        title = issue_title(*issue.rsplit("#", 1))
+    if interactive:
+        title = "#" + issue.rsplit("#", 1)[1]
         args[-1] += (f'\nImmediately call codex_tui.set_thread_title if available with the exact title "{title}". '
                      'Keep that title throughout this session, including after opening a pull request.')
     if not profile:

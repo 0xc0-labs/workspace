@@ -20,7 +20,6 @@ import shutil
 import socket
 import subprocess
 import time
-import uuid
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -36,15 +35,12 @@ PAUSE = 0.25
 WAIT = 10
 LINES = 80
 PILOT = "autopilot"
-SPACE_FILE = frontend.ROOT / "herdr/space.local.conf"
-SPACE_ENV = "OXC0_HERDR_PILOT_SPACE"
 LOOP_SCRIPT = ("herdr", "bin", "autopilot")
 
 
 @dataclass
 class Space:
     name: str
-    shared: str = None
 
 
 @dataclass
@@ -217,34 +213,12 @@ def listing(labels, finished):
     return rows
 
 
-def shared_space():
-    # A remote pilot inherits the ID selected by the computer opening it.
-    value = os.environ.get(SPACE_ENV)
-    if value is None:
-        try:
-            value = SPACE_FILE.read_text().strip()
-        except FileNotFoundError:
-            return None
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", value):
-        raise Failed(f"{SPACE_FILE}: expected one Core space ID without a machine prefix")
-    return value
-
-
-def require_space(identifier, target):
-    if not identifier:
-        return
-    rows = listing((f"herdr.space={identifier}",), finished=False)
-    if not any(live(row) and (row["address"].startswith(target.name + "/") if target
-                              else "/" not in row["address"]) for row in rows):
-        raise Failed(f"no live terminal in space {window_id(target, identifier)}, check {SPACE_FILE}")
-
-
 def worker_title(name):
     repo, _, number = name.rpartition("-")
     if not repo or not number.isdigit():
         return name
     original = {"github": ".github", "artistlabco-com": "artistlabco.com", "offby1-cc": "offby1.cc"}
-    return codex.issue_title(original.get(repo, repo), number)
+    return f"{original.get(repo, repo)} #{number}"
 
 
 def worker_rows():
@@ -286,7 +260,7 @@ def focus(address):
     run(HERDR_APP, "do", "agent.focus", "--terminal", address)
 
 
-def run_command(space, name, directory, program, role, flags, labels=(), shared=None, tab=None):
+def run_command(space, name, directory, program, role, flags, labels=()):
     """The `hc run` that makes a terminal called `name` in the space called
     `space`: `herdr.space` and `herdr.tab` place it in the app, and the labels
     of ours are how it is found again. `--no-parent --no-notify`: started from
@@ -298,7 +272,7 @@ def run_command(space, name, directory, program, role, flags, labels=(), shared=
     return [HC, "run", *(["--on", target.name] if target else []), "--bg", *flags,
             "--no-parent", "--no-notify", "--json",
             "--name", name, "--cwd", str(directory),
-            "--label", f"herdr.space={shared or 'oxc0-' + space}", "--label", f"herdr.tab={tab or 'oxc0-' + name}",
+            "--label", f"herdr.space=oxc0-{space}", "--label", f"herdr.tab=oxc0-{name}",
             "--label", f"oxc0.space={space}", "--label", f"oxc0.role={role}",
             *[arg for label in labels for arg in ("--label", label)],
             "--", *program]
@@ -414,7 +388,7 @@ def begin(start, rename, name, dry):
 
 
 def find_space(name):
-    return Space(name, shared_space())
+    return Space(name)
 
 
 def issue_of(space, name):
@@ -519,34 +493,24 @@ def close_tab(tab, dry=False):
     remove(tab.address)
 
 
-def start_in_space(space, name, directory, program, role, flags, labels, label, dry):
-    if space.shared:
-        tab = f"oxc0-{name}-{uuid.uuid4().hex}"
-        rename = [[HERDR_APP, "do", "tab.rename", "--id", window_id(machine(), tab), "--name", label]]
-    else:
-        tab = None
-        rename = naming(space.name, name, label)
-    start = run_command(space.name, name, directory, program, role, flags, labels, space.shared, tab)
-    begin(start, rename, name, dry)
-
-
 def start_session(space, name, directory, command, env, dry=False):
     n = issue_of(space.name, name)
     if n is None:
         raise Failed(f"{name} is not a session of {space.name}: its name is {space.name}-<issue>")
     program = [*(["env", *[f"{k}={v}" for k, v in env.items()]] if env else []), *shlex.split(command)]
-    label = worker_title(name) if space.shared else name
-    start_in_space(space, name, directory, program, "worker", ["--keep"], [f"oxc0.issue={n}"], label, dry)
+    start = run_command(space.name, name, directory, program, "worker", ["--keep"], [f"oxc0.issue={n}"])
+    begin(start, naming(space.name, name, f"#{n}"), name, dry)
 
 
 def tab_label(name, rest):
     """What the tab of a terminal of repo `name` is called, from the part of its
-    id after `oxc0-`: the session's name, or `autopilot` for the loop's."""
+    id after `oxc0-`: the repo, issue number or `autopilot`."""
     if rest == name:
         return name
     if rest == f"{name}-{PILOT}":
         return PILOT
-    return rest if issue_of(name, rest) is not None else None
+    n = issue_of(name, rest)
+    return f"#{n}" if n is not None else None
 
 
 def name_what_the_machine_started(name, target):
@@ -581,8 +545,7 @@ def pilot(name):
     target = machine()
     if target:
         reach(target)
-        if not shared_space():
-            name_what_the_machine_started(name, target)
+        name_what_the_machine_started(name, target)
     rows = listing((f"oxc0.space={name}", "oxc0.role=autopilot"), finished=True)
     for row in rows:
         if not live(row) and row.get("exit_code") == 0:
@@ -621,14 +584,9 @@ def start_pilot(name, directory, command):
         reach(target)
     terminal_name = f"{name}-{PILOT}"
     # The core gives a terminal its own environment, not the caller's.
-    space = find_space(name)
-    require_space(space.shared, target)
-    program = ["env", f"{FRONTEND_ENV}=app"]
-    if space.shared:
-        program.append(f"{SPACE_ENV}={space.shared}")
-    program.extend(shlex.split(command))
-    start_in_space(space, terminal_name, directory, program, PILOT, [], (),
-                   terminal_name if space.shared else PILOT, False)
+    program = ["env", f"{FRONTEND_ENV}=app", *shlex.split(command)]
+    start = run_command(name, terminal_name, directory, program, PILOT, [])
+    begin(start, naming(name, terminal_name, PILOT), terminal_name, False)
 
 
 def is_own_tab(tab):

@@ -515,7 +515,7 @@ def app_autopilot_cases(app):
     status, ok = "herdr-app status", (0, '{"ok": true}')
     not_shown = (1, '{"error": "no such space"}')
     space, tab_rename = ("herdr-app do space.rename --id oxc0-gitops --name gitops",
-                         "herdr-app do tab.rename --id oxc0-gitops-19 --name gitops-19")
+                         "herdr-app do tab.rename --id oxc0-gitops-19 --name '#19'")
 
     def begin(**more):
         return lambda: app.start_session(app.Space("gitops"), "gitops-19", "/ws/gitops", command,
@@ -1533,7 +1533,7 @@ def machine_cases(app):
         return 0, json.dumps({"spaces": [elsewhere, shown]})
 
     herdr_ls = "herdr-app ls"
-    rename_19 = "herdr-app do tab.rename --id vm-dev-01/oxc0-gitops-19 --name gitops-19"
+    rename_19 = "herdr-app do tab.rename --id vm-dev-01/oxc0-gitops-19 --name '#19'"
     pilot_tab = app.Tab("vm-dev-01/t7", "gitops-autopilot", True)
     plays("a pilot on the machine is found, and the tabs its loop could not name are named from here",
           {machine_ls: connected, live.format("gitops"): terminals(loop_row), status: (0, "{}"),
@@ -1676,10 +1676,6 @@ def codex_cases():
                 wt = WORKTREES / "gitops-19"
                 cli = ["codex"] if dry else ["codex", "exec"]
                 prompt = "$work-issue gitops#19"
-                if dry:
-                    prompt += ('\nImmediately call codex_tui.set_thread_title if available with the exact title '
-                               '"gitops · issue #19". Keep that title throughout this session, including '
-                               'after opening a pull request.')
                 cases.append(("Codex issue session", (args[2], shlex.split(args[3]), args[4], kw),
                               (wt, ["mise", "exec", "-C", str(ROOT), "--", *cli, "-C", str(wt),
                                     *options, *codex.CONFIG, "-c", 'model_reasoning_effort="high"', prompt],
@@ -1764,8 +1760,8 @@ def codex_cases():
     return cases
 
 
-def shared_space_cases():
-    """Only labelled workers can be focused and only a live target accepts a launch."""
+def app_worker_cases():
+    """Focus live workers by address and launch interactive Codex in the repo space."""
     from unittest.mock import patch
     cases = []
     rows = [{"address": "remote/t9", "name": "gitops-19", "state": "live"},
@@ -1780,63 +1776,37 @@ def shared_space_cases():
     cases.append(("picker refuses a stale local address without launching",
                   play(app, replies, lambda: app.focus_worker("t9")),
                   ([listing], "", "failed: worker t9 is no longer live, reopen the picker")))
-    with tempfile.TemporaryDirectory() as tmp, patch.object(app, "SPACE_FILE", Path(tmp) / "space.local.conf"), \
-            patch.object(app, "listing", return_value=rows), patch.object(app, "begin") as begin:
-        app.SPACE_FILE.write_text("invalid id")
-        cases.append(("reject malformed space", outcome(app.shared_space).startswith("failed:"), True))
-        app.SPACE_FILE.write_text("sp123\n")
-        space = app.find_space("gitops")
-        with patch.dict(globals(), claim=lambda *args: calls.append("claim"), run=lambda *a, **k: calls.append("git")):
-            calls = []
-            error = outcome(launch, Path("/ws/gitops"), "gitops", space, "gitops-19", 19, {}, False)
-            cases.append(("remote space does not authorize local work", (error.startswith("failed:"), calls),
-                          (True, [])))
-        with machine_named("remote /remote/ws"), patch.object(app, "reach"):
-            app.start_pilot("gitops", "/remote/ws", "autopilot run gitops")
-            program, rename, _, _ = begin.call_args.args
-            cases.append(("pilot forwards shared space to remote loop",
-                          all(arg in program for arg in ("herdr.space=sp123", "oxc0.space=gitops",
-                              "oxc0.role=autopilot", "OXC0_HERDR_PILOT_SPACE=sp123")), True))
-            cases.append(("shared pilot only names its new remote tab",
-                          (len(rename), rename[0][2], rename[0][4].startswith("remote/oxc0-gitops-autopilot-")),
-                          (1, "tab.rename", True)))
-        rows.append({"address": "t8", "state": "live"})
+    with tempfile.TemporaryDirectory() as tmp, patch.object(app, "begin") as begin, \
+            patch.dict(os.environ, CODEX_HOME=tmp), patch.object(frontend, "backend", app), \
+            contextlib.redirect_stdout(io.StringIO()):
         (Path(tmp) / "herdr-worker.config.toml").touch()
-        with patch.dict(os.environ, CODEX_HOME=tmp), patch.object(frontend, "backend", app), \
-                contextlib.redirect_stdout(io.StringIO()):
-            tabs = []
-            for _ in range(2):
-                launch(Path("/ws/gitops"), "gitops", space, "gitops-19", 19, {}, True)
-                program, rename, _, _ = begin.call_args.args
-                tabs.append(next(arg for arg in program if arg.startswith("herdr.tab=")))
-            cases.append(("shared worker uses distinct tabs without naming the space",
-                          (len(set(tabs)), [cmd[2] for cmd in rename]), (2, ["tab.rename"])))
-            cases.append(("interactive worker keeps its issue title in Codex, tab and picker",
-                          (program[-1].startswith("$work-issue gitops#19\nImmediately call codex_tui.set_thread_title"),
-                           '"gitops · issue #19"' in program[-1], rename[0][-1], app.worker_title("matchmark-413")),
-                          (True, True, "gitops · issue #19", "matchmark · issue #413")))
-            cases.append(("picker restores dotted names in issue titles",
-                          [app.worker_title(name) for name in ("github-7", "offby1-cc-8", "artistlabco-com-9")],
-                          [".github · issue #7", "offby1.cc · issue #8", "artistlabco.com · issue #9"]))
-            launch(Path("/ws/offby1.cc"), "offby1.cc", app.Space("offby1-cc", "sp123"), "offby1-cc-8", 8, {}, True)
-            dotted, labels, _, _ = begin.call_args.args
-            cases.append(("dotted checkout and normalized worktree stay distinct",
-                          (str(WORKTREES / "offby1-cc-8") in dotted, labels[0][-1],
-                           dotted[-1].startswith("$work-issue offby1.cc#8\n"), '"offby1.cc · issue #8"' in dotted[-1]),
-                          (True, "offby1.cc · issue #8", True, True)))
-            cases.append(("worker keeps issue labels, profile, scoped Git access and interactive CLI",
-                          (all(arg in program for arg in ("herdr.space=sp123", "oxc0.space=gitops", "oxc0.role=worker",
-                              "oxc0.issue=19", "--profile", "herdr-worker", "gitops-19")),
-                           program[program.index("codex") + 1], any("permissions.herdr.filesystem" in arg for arg in program)),
-                          (True, "-C", True)))
+        launch(Path("/ws/gitops"), "gitops", app.Space("gitops"), "gitops-19", 19, {}, True)
+        program, rename, _, _ = begin.call_args.args
+        cases.append(("interactive worker keeps its issue title in Codex, tab and picker",
+                      (program[-1].startswith("$work-issue gitops#19\nImmediately call codex_tui.set_thread_title"),
+                       '"#19"' in program[-1], rename[-1][-1], app.worker_title("matchmark-413")),
+                      (True, True, "#19", "matchmark #413")))
+        cases.append(("picker restores dotted names in issue titles",
+                      [app.worker_title(name) for name in ("github-7", "offby1-cc-8", "artistlabco-com-9")],
+                      [".github #7", "offby1.cc #8", "artistlabco.com #9"]))
+        launch(Path("/ws/offby1.cc"), "offby1.cc", app.Space("offby1-cc"), "offby1-cc-8", 8, {}, True)
+        dotted, labels, _, _ = begin.call_args.args
+        cases.append(("dotted checkout and normalized worktree stay distinct",
+                      (str(WORKTREES / "offby1-cc-8") in dotted, labels[-1][-1],
+                       dotted[-1].startswith("$work-issue offby1.cc#8\n"), '"#8"' in dotted[-1]),
+                      (True, "#8", True, True)))
+        cases.append(("worker keeps issue labels, profile, scoped Git access and interactive CLI",
+                      (all(arg in program for arg in ("herdr.space=oxc0-gitops", "herdr.tab=oxc0-gitops-19",
+                          "oxc0.space=gitops", "oxc0.role=worker",
+                          "oxc0.issue=19", "--profile", "herdr-worker", "gitops-19")),
+                       program[program.index("codex") + 1], any("permissions.herdr.filesystem" in arg for arg in program)),
+                      (True, "-C", True)))
     return cases
 
 
 def self_test():
     # A machine this computer names is not for the tests to read.
     frontend.MACHINE_FILE = Path("/nonexistent-herdr/machine.local.conf")
-    app.SPACE_FILE = Path("/nonexistent-herdr/space.local.conf")
-    os.environ.pop(app.SPACE_ENV, None)
     mention = "The `work-issue: done gitops#82` line also waits until then."
     panel = "│ …the panel's text…"
     cases = [
@@ -1888,7 +1858,7 @@ def self_test():
         frontend_results = frontend_cases()
         frontend.agent = lambda: "codex"
         frontend_results.extend(codex_cases())
-        frontend_results.extend(shared_space_cases())
+        frontend_results.extend(app_worker_cases())
     finally:
         frontend.agent = saved_agent
     failed_frontend = [c for c in frontend_results if c[1] != c[2]]
@@ -2046,7 +2016,7 @@ def claim(repo, n, dry):
 def launch_codex(d, repo, space, session, n, chosen, dry):
     wt = WORKTREES / session
     effort = chosen.get("effortLevel")
-    interactive = isinstance(space, app.Space) and bool(space.shared)
+    interactive = isinstance(space, app.Space)
     command = shlex.join(codex.worker_command(ROOT, d, wt, f"{repo}#{n}", effort, interactive=interactive))
     if not dry:
         run("git", "fetch", "--quiet", "origin", cwd=d)
@@ -2071,8 +2041,6 @@ def launch(d, repo, space, session, n, chosen, dry):
     """Starts the issue's session, on the model and effort `chosen` (settings
     keys, none for the repo's own); False only when a failed claim should be
     retried next round."""
-    if isinstance(space, app.Space):
-        app.require_space(space.shared, frontend.machine())
     if frontend.agent() == "codex":
         return launch_codex(d, repo, space, session, n, chosen, dry)
     if not claim(repo, n, dry):

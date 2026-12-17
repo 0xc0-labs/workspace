@@ -68,9 +68,9 @@ profile `herdr-worker`. To opt in, create `herdr-worker.config.toml` in
 launch the pilot checks for the file. Without it, the worker stays interactive
 with `--sandbox workspace-write --ask-for-approval on-request`.
 
-By default the profile starts `codex exec --profile herdr-worker`. The app's
-[shared space](#sharing-an-existing-app-space) uses interactive Codex instead.
-It must select a permission set named `herdr` and provide its base permissions
+The app starts interactive `codex --profile herdr-worker` so Core can detect
+the agent. The TUI starts `codex exec --profile herdr-worker`. The profile
+must select a permission set named `herdr` and provide its base permissions
 and approval policy. For each launch the pilot grants that set write access
 to the repo's shared `.git` and the issue worktree's Git metadata. This permits
 branch changes in the shared repo. Keep the profile on the worker machine and
@@ -163,7 +163,7 @@ Then, every minute, it:
    operator looks at what is in it, saves or discards it, and removes it
    (`git worktree remove --force .worktrees/<name>-<n>` from the repo's
    clone). It never closes a session that is working or waiting on the operator;
-2. starts one session per free slot, in a tab named after it, on the repo's
+2. starts one session per free slot, in a dedicated tab, on the repo's
    Ready issues blocked by nothing open, by priority, then number:
 
    ```sh
@@ -279,8 +279,8 @@ opened by hand are (In the app, below):
 
 Everything of one repo carries `herdr.space=oxc0-<name>`, which puts it in one
 space of the app. When the window answers (`herdr-app status` exits 0), the
-space is named `<name>` and the tabs `<name>-<n>` and `autopilot`, as in the
-TUI; when it does not, they still start, with the space and the tab unnamed
+space is named `<name>` and the tabs `#<n>` and `autopilot`. When the window
+does not answer, they still start, with the space and the tab unnamed
 and nothing else different. Each is made in the background, with no parent
 and no notes (`--no-parent --no-notify`), so the focus does not move:
 
@@ -515,29 +515,15 @@ Opening a session types into no terminal and reads no screen: no `hc send`,
 autopilot reads a session's screen only as The autopilot in the app, above,
 says.
 
-## Sharing an existing app space
+## Issue workers in the app
 
-To keep pilots and issue workers together in an existing Herdr desktop space,
-put its Core `herdr.space` ID alone on one line in the ignored
-`herdr/space.local.conf`. Use the ID from the labels of a live terminal
-in `hc get <terminal> --json`. Leave out the machine prefix. Confirm it on the selected
-host with `hc ls --label herdr.space=<id> --json`. A terminal must be live
-there before the pilot starts and before it claims each issue or creates
-its worktree. A remote pilot receives the ID from the computer that starts it.
+Each worker opens in its repo's space alongside the pilot. For example,
+the tab for `matchmark#413` is named `#413` locally and remotely. The launch
+prompt asks Codex to set its session title to `#413` when the title tool is
+available and keep it after opening a PR. The Core name stays `matchmark-413`.
 
-The app gives each new pilot and worker a fresh tab. It keeps the repo's
-`oxc0.space` label for discovery and leaves the shared space name and
-existing tabs alone. Restart pilots after changing the file. Removing the
-file restores per-repo spaces for new pilots. Manually opened sessions and
-the TUI keep their existing placement.
-
-In a shared space the app runs Codex interactively so Core can detect its
-agent. The picker and shared worker tabs identify the issue, for example
-`matchmark · issue #413`. Interactive workers ask Codex to keep that title
-after opening a PR when the title tool is available. The Core terminal
-name stays `matchmark-413` for the pilot. The optional `herdr-worker` profile still supplies its permission
-set, scoped Git access and approval policy. On the machine running the
-workers, open the workspace with `./tools/codex/run`, review the project
+On the machine running the workers, open the workspace with
+`./tools/codex/run`, review the project
 and use `/hooks` to review and trust the hooks once. Repeat if a hook changes
 or a checkout asks for review. A worker waiting at a trust prompt needs
 the operator. The pilot never answers it.
@@ -551,8 +537,8 @@ In the TUI a popup is a script that reads a number, so the two keys are two
 popups. In the app it is one popup with a list and two actions, and one key to
 bind.
 
-The picker lists each live issue worker on its own row with its full Core
-address and status. Filter by issue or address, then press Enter or click
+The picker lists each live issue worker by repo and issue (e.g. `matchmark #413`),
+with its full Core address and status. Filter by issue or address, then press Enter or click
 the worker to focus it. An expired address gives an error. Reopen the
 picker to refresh the list. Ctrl+T has no effect on a worker row.
 
@@ -621,7 +607,7 @@ What a session and a pilot look like there is in In the app and The autopilot
 in the app, above: a session is a terminal of the core, shown as a tab of a
 space of the app, both named after the repo; a pilot's loop is a terminal named
 `<name>-autopilot`, shown as the `autopilot` tab of that space, and each session
-it starts a `<name>-<n>` tab. The popup only has them started, found and ended,
+it starts has a `#<n>` tab. The popup only has them started, found and ended,
 through the scripts.
 
 What the app keeps of the mod, once it has seen it:
