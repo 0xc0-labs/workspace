@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Keep the same upstream revision as the org marketplace.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+manifest=claude-config/.claude-plugin/marketplace.json
+sha="$(mise exec -- jq -er '.plugins[] | select(.name == "agent-skills") | .source.sha' "$manifest")"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+target=".agent-skills/$sha"
+if [ ! -d "$target/skills" ]; then
+  mkdir -p .agent-skills
+  tmp="$(mktemp -d .agent-skills/tmp.XXXXXXXX)"
+  git init -q "$tmp"
+  git -C "$tmp" fetch --quiet --depth=1 https://github.com/addyosmani/agent-skills.git "$sha"
+  git -C "$tmp" checkout --quiet --detach "$sha"
+  mv "$tmp" "$target"
+fi
+test "$(git -C "$target" rev-parse HEAD)" = "$sha"
+test -z "$(git -C "$target" status --porcelain)"
+ln -sfn "$sha" .agent-skills/current

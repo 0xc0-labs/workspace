@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Offline integration checks for a bootstrapped workspace. No model requests."""
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CLI = ROOT / "tools/codex/run"
+
+
+def check_context(directory):
+    prompt = subprocess.check_output([CLI, "debug", "prompt-input"], cwd=directory, text=True,
+                                     stderr=subprocess.PIPE)
+    assert "Codex in the 0xc0-labs workspace" in prompt, directory
+    for skill in ("work-issue", "orchestrate", "repo-status", "project-status", "repo-branch",
+                  "vault-secret", "test-driven-development", "hexagonal-architecture"):
+        assert f"{skill}/SKILL.md" in prompt, (directory, skill)
+    local = directory / "AGENTS.md"
+    legacy = directory / "CLAUDE.md"
+    if not local.exists():
+        local = legacy
+    elif directory != ROOT and legacy.exists():
+        assert "CLAUDE.md" in local.read_text() or local.samefile(legacy), local
+    if directory != ROOT and local.exists():
+        assert json.dumps(local.read_text()[:100], ensure_ascii=False)[1:-1] in prompt, local
+    manifest = directory / ".mcp.json"
+    if manifest.exists():
+        for name, spec in json.loads(manifest.read_text())["mcpServers"].items():
+            server = json.loads(subprocess.check_output([CLI, "mcp", "get", name, "--json"],
+                                cwd=directory, stderr=subprocess.PIPE))
+            assert server["enabled"] and all(server["transport"][k] == v for k, v in spec.items()), name
+    print(f"{directory.name}: context OK")
+
+
+def check_hooks():
+    hooks = json.loads((ROOT / ".codex/hooks.json").read_text())["hooks"]
+    for tool, command, status in [
+        ("SessionStart", "", 0),
+        ("Bash", "tofu apply", 2),
+        ("Bash", "tofu plan", 0),
+        ("Bash", "cat path/to/test.tfstate.backup", 2),
+        ("Bash", "cat ~/.ssh/id_rsa.pub", 0),
+        ("Bash", "git switch -c invalid", 2),
+        ("Bash", "git commit -m invalid", 2),
+        ("apply_patch", "*** Add File: x.tfstate", 2),
+        ("apply_patch", "*** Update File: x\n*** Move to: .env", 2),
+        ("apply_patch", "*** Update File: README.md", 0),
+    ]:
+        event = "SessionStart" if tool == "SessionStart" else "PreToolUse"
+        payload = dict(hook_event_name=event, cwd=str(ROOT / "gitops"), tool_name=tool,
+                       tool_input={"command": command})
+        result = subprocess.run(["sh", "-c", hooks[event][0]["hooks"][0]["command"]],
+                                cwd=ROOT / "gitops", input=json.dumps(payload), text=True,
+                                capture_output=True, env={**os.environ, "OXC0_AUTOPILOT": "1"})
+        assert result.returncode == status, (command, result.stderr)
+        if event == "SessionStart":
+            assert "no board read" in result.stdout
+    print("Hook adapter OK")
+
+
+with tempfile.TemporaryDirectory() as home:
+    os.environ["CODEX_HOME"] = home
+    check_context(ROOT)
+    for repo in sorted(ROOT.glob("*/.git")):
+        check_context(repo.parent)
+    with tempfile.TemporaryDirectory(dir=ROOT / ".worktrees") as temp:
+        repo = Path(home) / "sample"
+        subprocess.run(["git", "init", "--quiet", repo], check=True)
+        (repo / "CLAUDE.md").write_text("Local rules for the linked checkout.\n")
+        subprocess.run(["git", "add", "CLAUDE.md"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                        "commit", "--quiet", "--no-gpg-sign", "-m", "test"], cwd=repo, check=True)
+        subprocess.run(["git", "worktree", "add", "--quiet", "--detach", temp], cwd=repo, check=True)
+        check_context(Path(temp))
+        (Path(temp) / "AGENTS.md").write_text("Read CLAUDE.md in this checkout first.\n")
+        check_context(Path(temp))
+    check_hooks()

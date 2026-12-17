@@ -5,7 +5,7 @@ The scripts speak of three things, and of nothing that only one front end has:
 
   space    where one repo's sessions live
   tab      one place in a space, where one session runs
-  session  a program running in a terminal, here Claude Code
+  session  a program running in a terminal, here Codex
 
 An operation below is one question or one act that any backend can answer:
 the backend's function of the same name does it. A space is named by its name.
@@ -35,6 +35,15 @@ FRONTENDS = ("tui", "app")
 FRONTEND_ENV = "OXC0_HERDR_FRONTEND"
 ROOT = Path(__file__).resolve().parents[3]
 MACHINE_FILE = ROOT / "herdr" / "machine.local.conf"
+
+
+def agent():
+    config = ROOT / "herdr/agent.local.conf"
+    value = config.read_text().strip() if config.exists() else "codex"
+    if value not in ("codex", "claude"):
+        raise Failed(f"{config}: expected codex or claude")
+    return value
+
 
 OPERATIONS = []
 backend = None
@@ -237,7 +246,7 @@ def focus_session(session):
 @operation
 def open_session(name, directory, args, dry=False):
     """Opens a tab in `directory`, in the space called `name` (created if there
-    is none), running `claude` with `args`, in front of the operator. With
+    is none), running the selected agent with `args`, in front of the operator. With
     `dry`, changes nothing and prints what it would run."""
 
 
