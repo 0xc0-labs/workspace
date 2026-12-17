@@ -4,7 +4,8 @@ Part of the closed design ([the index](../design.md)): not reopened without
 an explicit decision from the operator.
 
 **Codex (workspace#381, 2026-12-17).** Herdr now starts Codex by default.
-[AGENTS.md](../../AGENTS.md) defines how Codex applies this workflow.
+Claude Code and Codex share [AGENTS.md](../../AGENTS.md) in the workspace
+and one local `AGENTS.md` per repo (workspace#383).
 [Herdr](../../herdr/README.md) owns the launch commands and setup. Independent
 sessions hand off through the issue and its reports. Claude-specific commands,
 messaging, plugin settings and billing below describe the optional Claude backend.
@@ -21,7 +22,7 @@ of one session in the workspace editing every repo (operator decision,
   through a subagent in its own worktree, and no other repo's files.
 - **A repo session**: `claude -n <name>`, in that repo, opened by the operator
   in its own Herdr workspace when the repo is in play. It loads that repo's
-  `CLAUDE.md`, plugins and permissions, works only there, and goes up to a
+  `AGENTS.md`, plugins and permissions, works only there, and goes up to a
   draft PR.
 
 A session's name is its repo's, as Herdr takes an agent's: dots to dashes, a
@@ -72,7 +73,7 @@ an error. How it is done, and what does not work there:
 `herdr/README.md`, Sessions on another machine.
 
 **Repo sessions take their own work from the board.** One board for every
-repo, `artistlabco.com` included (`CLAUDE.md`, Tracking, has how an issue is
+repo, `artistlabco.com` included (`AGENTS.md`, Tracking, has how an issue is
 filed). An issue turns **Ready** only with a complete contract and with what
 it depends on applied: GitHub's "blocked by" orders the sub-issues of a change
 across repos, and the orchestrator, or the operator, moves an issue to Ready
@@ -92,7 +93,7 @@ every earlier one in its context: each costs more of the subscription than
 the last, the work gets worse, and the session keeps the rules and plugins it
 loaded at its start. Nothing of an earlier issue helps the next: the contract
 is the issue, the progress is the feature document and the PR, the rules are
-the `CLAUDE.md` files. So a repo's issues run on its autopilot: the
+the `AGENTS.md` files. So a repo's issues run on its autopilot: the
 orchestrator sets an issue Ready and starts the autopilot of its repo
 (operator decision, 2026-10-12; workspace#107), which works the repo's Ready
 issues one session each and turns itself off when nothing is left. The
@@ -211,7 +212,7 @@ org's win, and the org's include the skills of its own plugins, `0xc0` and
 `0xc0` plugin carries no agents (operator decision, 2026-10-11;
 workspace#78): each repo's session builds and checks its own changes, and
 what a reviewer checked lives in that repo's docs (`infrastructure`'s
-`docs/zones.md`, Invariants; `gitops`' `CLAUDE.md`, Before opening a PR).
+`docs/zones.md`, Invariants; `gitops`' `AGENTS.md`, Before opening a PR).
 
 **`agent-skills` leads the work inside an issue** (operator decision,
 2026-11-17; workspace#214). It is Addy Osmani's Claude Code plugin,
@@ -272,9 +273,9 @@ rules, and each repo that carries it denies them in its
 
 | Skill | The org's rule instead |
 |---|---|
-| `git-workflow-and-versioning` | commits, branches and PRs: the workspace's `CLAUDE.md` |
+| `git-workflow-and-versioning` | commits, branches and PRs: the workspace's `AGENTS.md` |
 | `ci-cd-and-automation` | every workflow lives in `.github` |
-| `constraint-driven-development` | it interviews the operator and writes a `CONSTRAINTS.md`; a repo's rules are its `CLAUDE.md` |
+| `constraint-driven-development` | it interviews the operator and writes a `CONSTRAINTS.md`; a repo's rules are its `AGENTS.md` |
 | `documentation-and-adrs` | decisions live in the workspace's `docs/design` |
 | `shipping-and-launch` | release and promotion: [delivery](delivery.md), and the operator |
 
@@ -289,7 +290,7 @@ code. The infrastructure repos do not load it. The skills name no
 framework, CMS, SDK or vendor: they named Payload and Next.js about 140
 times, and the move to a Strapi per site would have rewritten them, so they
 serve any code, a site or a package, whatever the stack. A rule that holds
-for one framework alone lives in the repo that uses it, in its `CLAUDE.md`
+for one framework alone lives in the repo that uses it, in its `AGENTS.md`
 or `docs/`. Where one of its skills and a harness's differ, the org's skill
 wins. The one case today is the error body of an endpoint the org writes:
 `application/problem+json` (RFC 9457), where

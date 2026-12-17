@@ -1832,7 +1832,7 @@ def worktree_settings(session, chosen):
     `chosen`, the model and effort the board asks for, goes in the same file:
     --settings outranks the repo's .claude/settings.json, and only for this
     session. So does `attribution`, which stops Claude Code reminding the
-    session to end its commits and PRs with the lines CLAUDE.md forbids (#372):
+    session to end its commits and PRs with the lines AGENTS.md forbids (#372):
     spelled out, because a Claude Code before 2.1.281 skips a whole settings
     file that holds `"attribution": false`."""
     def hook(script):

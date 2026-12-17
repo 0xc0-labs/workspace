@@ -13,18 +13,12 @@ CLI = ROOT / "tools/codex/run"
 def check_context(directory):
     prompt = subprocess.check_output([CLI, "debug", "prompt-input"], cwd=directory, text=True,
                                      stderr=subprocess.PIPE)
-    assert "Codex in the 0xc0-labs workspace" in prompt, directory
+    for guide in {ROOT / "AGENTS.md", directory / "AGENTS.md"}:
+        text = guide.read_text().strip()
+        assert text and json.dumps(text, ensure_ascii=False)[1:-1] in prompt, guide
     for skill in ("work-issue", "orchestrate", "repo-status", "project-status", "repo-branch",
                   "vault-secret", "test-driven-development", "hexagonal-architecture"):
         assert f"{skill}/SKILL.md" in prompt, (directory, skill)
-    local = directory / "AGENTS.md"
-    legacy = directory / "CLAUDE.md"
-    if not local.exists():
-        local = legacy
-    elif directory != ROOT and legacy.exists():
-        assert "CLAUDE.md" in local.read_text() or local.samefile(legacy), local
-    if directory != ROOT and local.exists():
-        assert json.dumps(local.read_text()[:100], ensure_ascii=False)[1:-1] in prompt, local
     manifest = directory / ".mcp.json"
     if manifest.exists():
         for name, spec in json.loads(manifest.read_text())["mcpServers"].items():
@@ -68,12 +62,10 @@ with tempfile.TemporaryDirectory() as home:
     with tempfile.TemporaryDirectory(dir=ROOT / ".worktrees") as temp:
         repo = Path(home) / "sample"
         subprocess.run(["git", "init", "--quiet", repo], check=True)
-        (repo / "CLAUDE.md").write_text("Local rules for the linked checkout.\n")
-        subprocess.run(["git", "add", "CLAUDE.md"], cwd=repo, check=True)
+        (repo / "AGENTS.md").write_text("Local rules for the linked checkout.\n")
+        subprocess.run(["git", "add", "AGENTS.md"], cwd=repo, check=True)
         subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
                         "commit", "--quiet", "--no-gpg-sign", "-m", "test"], cwd=repo, check=True)
         subprocess.run(["git", "worktree", "add", "--quiet", "--detach", temp], cwd=repo, check=True)
-        check_context(Path(temp))
-        (Path(temp) / "AGENTS.md").write_text("Read CLAUDE.md in this checkout first.\n")
         check_context(Path(temp))
     check_hooks()

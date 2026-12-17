@@ -6,7 +6,6 @@ from pathlib import Path
 
 # Nested repos and linked worktrees must discover the same workspace layer.
 CONFIG = ['-c', 'project_root_markers=["herdr/autopilot.conf"]',
-          '-c', 'project_doc_fallback_filenames=["CLAUDE.md"]',
           '-c', 'project_doc_max_bytes=131072']
 
 

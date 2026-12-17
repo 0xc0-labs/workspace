@@ -5,7 +5,7 @@ Status: **closed**. Not reopened without an explicit decision from the operator.
 The design records the org's decisions, each with its reasons, its date and
 the issue it came from. It is split by subject; this file is its index. How
 the pieces are and run is each repo's (below), and where a document belongs
-is the rule in `CLAUDE.md`, Documentation.
+is the rule in `AGENTS.md`, Documentation.
 
 ## Decisions
 
@@ -29,7 +29,7 @@ is the rule in `CLAUDE.md`, Documentation.
 - **Secrets, paths and the values the operator writes:** the
   [`vault` README](https://github.com/0xc0-labs/vault/blob/main/README.md).
 - **What runs in the cluster, and each application's operation:** `gitops`'
-  `CLAUDE.md` and the READMEs under `apps/` and `platform/`.
+  `AGENTS.md` and the READMEs under `apps/` and `platform/`.
 - **The org, its repos and the reusable workflows:** the
   [`.github` README](https://github.com/0xc0-labs/.github/blob/main/README.md).
 - **Each application:** its own README.
