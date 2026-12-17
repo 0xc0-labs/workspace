@@ -18,12 +18,22 @@ another machine, below).
 Herdr also runs one third-party plugin the workspace installs, the file
 viewer (File viewer, below).
 
+## Moving an existing checkout to agent-config
+
+Stop sessions using the old checkout. Run `herdr/bin/autopilot prepare agent-config`
+from the workspace, or run `./bootstrap.sh`. Both rename the existing
+`claude-config/` clone in place, repair linked worktrees and update the
+organization origin while keeping the transport. Local changes stay in
+place. If both directories exist, inspect them before continuing. The
+migration refuses to combine them. The marketplace identifier remains
+`0xc0-labs`.
+
 ## Codex
 
 For a fresh machine run `./bootstrap.sh` from the workspace. On an existing
 checkout with the org repos already present, run `mise install` and
 `tools/codex/prepare-agent-skills`. The latter reads the pinned commit from
-`claude-config` and keeps the checkout under the ignored `.agent-skills/`.
+`agent-config` and keeps the checkout under the ignored `.agent-skills/`.
 Run it again after a pin change. Make sure Herdr's shell can resolve
 `codex` from mise. Sign in with `mise exec -- codex login` if needed.
 
@@ -57,7 +67,7 @@ bootstrap to compare them with repo manifests and check the loaded instructions,
 skills, linked worktree and hook adapter without a model request. Run
 `herdr/bin/autopilot --self-test` for the Herdr backends.
 
-The board hook and command checks use the local `claude-config` checkout.
+The board hook and command checks use the local `agent-config` checkout.
 The patch adapter checks each changed path, including move destinations.
 These checks supplement the sandbox. Claude's file read permissions and
 plugin-specific tools do not transfer. The org's sensitive-file restrictions
@@ -819,7 +829,7 @@ Reviews lines in the issue report.
 `bin/skill-usage [--since <days>] [--repo <name>]` prints which skills and
 subagents the workspace's Claude Code sessions used, by repo and by issue
 session, so the org can see what its harness really uses and whether a change
-to it had an effect (workspace#275, claude-config#96). It reads the
+to it had an effect (workspace#275, agent-config#96). It reads the
 transcripts Claude Code keeps under `~/.claude/projects/` (or
 `$CLAUDE_CONFIG_DIR/projects/`): the orchestrator's, each repo's and each
 issue session's, with their subagents' files, written in the last `--since`

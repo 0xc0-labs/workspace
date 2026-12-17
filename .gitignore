@@ -2,6 +2,8 @@
 # /.github/ is load-bearing: without it, another repo's contents would sit at a
 # path GitHub reads for workflows, CODEOWNERS and community health files.
 /.github/
+/agent-config/
+# Keep the old checkout ignored until bootstrap migrates it.
 /claude-config/
 /gitops/
 /infrastructure/

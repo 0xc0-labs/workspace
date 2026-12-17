@@ -68,7 +68,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / "herdr" / "lib"
 WORKTREES = ROOT / ".worktrees"
 CONF = ROOT / "herdr" / "autopilot.conf"
-HOOKS = ROOT / "claude-config" / "plugins" / "0xc0" / "hooks"
+HOOKS = ROOT / "agent-config" / "plugins" / "0xc0" / "hooks"
 PRIORITY = {"P1": 1, "P2": 2, "P3": 3}
 MODELS = {"Opus": "opus", "Sonnet": "sonnet", "Haiku": "haiku"}
 EFFORTS = {"High": "high", "Medium": "medium", "Low": "low"}
@@ -1839,7 +1839,7 @@ def worktree_settings(session, chosen):
         return [{"hooks": [{"type": "command", "command": shlex.quote(str(HOOKS / script))}]}]
 
     if not (HOOKS / "worktree-create.sh").is_file():
-        raise Failed(f"no worktree hooks in {HOOKS}: is claude-config on main?")
+        raise Failed(f"no worktree hooks in {HOOKS}: is agent-config on main?")
     WORKTREES.mkdir(exist_ok=True)
     settings_file(session, chosen).write_text(json.dumps({"hooks": {
         "WorktreeCreate": hook("worktree-create.sh"),
@@ -2019,13 +2019,50 @@ def round_(d, repo, name, launched, dry):
     return not busy and not found
 
 
+def migrate_agent_config(target):
+    """Reuse the original checkout, including local branches and uncommitted work."""
+    old = target.with_name("claude-config")
+    if old.is_symlink() or target.is_symlink():
+        raise Failed("agent-config migration requires real directories")
+    if old.exists() and target.exists():
+        raise Failed(f"both {old} and {target} exist, inspect the two clones before continuing")
+    source = old if old.exists() else target
+    if not source.exists():
+        return
+    if not (source / ".git").is_dir():
+        raise Failed(f"{source} is not a primary clone")
+    updates = {}
+    for key in ("remote.origin.url", "remote.origin.pushurl"):
+        result = git(source, "config", "--local", "--get-all", key)
+        if key.endswith(".pushurl") and result.returncode == 1:
+            continue
+        urls = result.stdout.splitlines()
+        if result.returncode or len(urls) != 1 or not re.fullmatch(
+                r"(?:git@github\.com:|(?:ssh://git@|https://)github\.com/)0xc0-labs/"
+                r"(?:claude|agent)-config(?:\.git)?/?", urls[0]):
+            raise Failed(f"{source} has an unexpected {key}, check its origin before continuing")
+        if "claude-config" in urls[0]:
+            updates[key] = urls[0].replace("claude-config", "agent-config")
+    if source == old:
+        old.rename(target)
+        log(f"moved {old} to {target}")
+        run("git", "worktree", "repair", cwd=target)
+    for key, url in updates.items():
+        run("git", "config", "--local", key, url, cwd=target)
+
+
 def prepare(d):
     """Gets the clone and the selected agent ready for sessions."""
     if d != ROOT:
+        if d.name == "agent-config":
+            migrate_agent_config(d)
         if not (d / ".git").is_dir():
             log(f"{d.name}: cloning {ORG}/{d.name}")
             run("mise", "exec", "--", "gh", "repo", "clone", f"{ORG}/{d.name}", str(d), cwd=ROOT)
-        to_main(d)
+        if d.name == "agent-config" and run("git", "status", "--porcelain", cwd=d).strip():
+            log("agent-config: local changes, leaving the checkout in place")
+        else:
+            to_main(d)
     if frontend.agent() == "codex":
         run("mise", "exec", "--", "codex", "--version", cwd=ROOT)
         return

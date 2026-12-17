@@ -192,7 +192,7 @@ design.
 
 **Plugins and permissions by kind of repo.** Every repo enables `0xc0` in its
 own `.claude/settings.json`. The infrastructure repos (`.github`,
-`infrastructure`, `gitops`, `vault`, `claude-config`) work with `0xc0`'s
+`infrastructure`, `gitops`, `vault`, `agent-config`) work with `0xc0`'s
 hooks and skills, with strict permissions. The application repos add the
 harness that leads the work inside an issue and the official plugins they
 need, and an unattended session there may work up to a draft PR (operator
@@ -281,7 +281,7 @@ rules, and each repo that carries it denies them in its
 
 **`software-architecture` is the org's own, and its skills name no product**
 (operator decision, 2026-11-17; workspace#218). The plugin lives in
-`claude-config` beside `0xc0`: three skills, `hexagonal-architecture`,
+`agent-config` beside `0xc0`: three skills, `hexagonal-architecture`,
 `domain-driven-design` and `rest-api-design`, which a session loads when it
 designs or reviews application code. `packages` and every application repo
 enable `software-architecture@0xc0-labs`, and a new application repo starts
@@ -302,12 +302,12 @@ convention, the same on every list endpoint, and where `agent-skills` is
 enabled, its convention is the one in use.
 
 **The pin** (operator decision, 2026-11-17; workspace#214). The org
-marketplace, `claude-config`'s `.claude-plugin/marketplace.json`, serves
+marketplace, `agent-config`'s `.claude-plugin/marketplace.json`, serves
 `agent-skills` at a tag and its commit (`ref` and `sha`). Addy's own
 marketplace is not used: pinning it pins only its catalogue, and its entry
 installs the plugin's default branch. So third-party instructions reach a
 session only at a commit the org chose. A repo only enables
-`agent-skills@0xc0-labs`: moving the pin is one PR in `claude-config`, not a
+`agent-skills@0xc0-labs`: moving the pin is one PR in `agent-config`, not a
 `.claude/` commit in each repo, and it reaches every repo through the
 `autoUpdate` of `0xc0-labs`. A new application repo starts with
 `agent-skills@0xc0-labs` enabled, the five skills denied, and the
