@@ -172,6 +172,8 @@ def session_state(session):
 
 
 def read_screen(session):
+    if session.agent is None:
+        return run(HERDR, "pane", "read", session.pane, "--source", "recent-unwrapped", "--lines", "80", "--raw")
     return run(HERDR, "agent", "read", session.agent["pane_id"], "--source", "recent-unwrapped", "--lines", "80")
 
 

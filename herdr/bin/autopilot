@@ -1654,20 +1654,48 @@ def codex_cases():
     commands = []
     globals()["run"] = lambda *args, **kw: commands.append(args)
     try:
-        for dry in (True, False):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
+            os.environ.pop("CODEX_HOME", None)
+            for dry in (True, False):
+                commands.clear()
+                worker_env = {"OXC0_AUTOPILOT": "1"}
+                if dry:
+                    options = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
+                else:
+                    os.environ["CODEX_HOME"] = home
+                    worker_env["CODEX_HOME"] = home
+                    (Path(home) / "herdr-worker.config.toml").touch()
+                    options = ["--profile", "herdr-worker", "-c",
+                               'permissions.herdr.filesystem={"/ws/gitops/.git"="write",'
+                               '"/ws/gitops/.git/worktrees/gitops-19"="write"}']
+                with contextlib.redirect_stdout(io.StringIO()):
+                    launch(Path("/ws/gitops"), "gitops", "space", "gitops-19", 19,
+                           {"model": "opus", "effortLevel": "high"}, dry)
+                args, kw = calls.pop()
+                wt = WORKTREES / "gitops-19"
+                cli = ["codex"] if dry else ["codex", "exec"]
+                cases.append(("Codex issue session", (args[2], shlex.split(args[3]), args[4], kw),
+                              (wt, ["mise", "exec", "-C", str(ROOT), "--", *cli, "-C", str(wt),
+                                    *options, *codex.CONFIG, "-c", 'model_reasoning_effort="high"', "$work-issue gitops#19"],
+                               worker_env, {"dry": dry})))
+                cases.append(("Codex worktree", commands.copy(), [] if dry else [
+                    ("git", "fetch", "--quiet", "origin"),
+                    ("git", "worktree", "add", "--quiet", "--detach", str(wt), "origin/main")]))
+            cases.append(("Manual workspace respects user settings", codex.arguments(), codex.CONFIG))
+            cases.append(("Manual repo respects user settings", codex.arguments(""), [*codex.CONFIG, "$work-issue"]))
+            os.environ.pop("CODEX_HOME")
+            default = Path(home) / ".codex"
+            default.mkdir()
+            (default / "herdr-worker.config.toml").touch()
+            cmd = codex.worker_command(ROOT, Path("/ws/gitops"), wt, "gitops#19", None)
+            cases.append(("Default worker profile", cmd[5:],
+                          ["codex", "exec", "-C", str(wt), *options, *codex.CONFIG, "$work-issue gitops#19"]))
             commands.clear()
             with contextlib.redirect_stdout(io.StringIO()):
-                launch(Path("/ws/gitops"), "gitops", "space", "gitops-19", 19,
-                       {"model": "opus", "effortLevel": "high"}, dry)
-            args, kw = calls.pop()
-            wt = WORKTREES / "gitops-19"
-            cases.append(("Codex issue session", (args[2], shlex.split(args[3]), args[4], kw),
-                          (wt, ["mise", "exec", "-C", str(ROOT), "--", "codex", "-C", str(wt),
-                                *codex.arguments("gitops#19", "high")],
-                           {"OXC0_AUTOPILOT": "1"}, {"dry": dry})))
-            cases.append(("Codex worktree", commands.copy(), [] if dry else [
-                ("git", "fetch", "--quiet", "origin"),
-                ("git", "worktree", "add", "--quiet", "--detach", str(wt), "origin/main")]))
+                launch(Path("/ws/gitops"), "gitops", "space", "gitops-19", 19, {}, True)
+            cases.append(("Profile dry run never touches Git", (commands.copy(), shlex.split(calls.pop()[0][3])),
+                          ([], cmd)))
         commands.clear()
         globals()["claim"] = lambda *args: False
         claimed = launch(Path("/ws/gitops"), "gitops", "space", "gitops-19", 19, {}, False)
@@ -1680,7 +1708,6 @@ def codex_cases():
             cases.append(("Codex on the remote uses that machine's workspace", command[-8:],
                           ["mise", "exec", "-C", "/remote/ws", "--", "codex", "-C", "/remote/ws/gitops"]))
         from frontend import tui
-        from unittest.mock import patch
         output = io.StringIO()
         with patch.object(tui, "answers", return_value=False), contextlib.redirect_stdout(output):
             tui.open_session("gitops", "/ws/a repo", ["$work-issue"], dry=True)
@@ -1692,8 +1719,24 @@ def codex_cases():
         with patch.object(app, "in_front", return_value=["/bin/mise", "exec", "-C", "/ws"]):
             cases.append(("mise starting Codex is busy", app.left_as_shell(app.Session("t9", "gitops")), False))
 
-        for status, replacement, cleaned in [(frontend.ENDED, False, False), (frontend.ENDED, True, False),
-                                             (frontend.AT_REST, True, False), (frontend.AT_REST, False, True)]:
+        marker = "work-issue: done zz-test#19"
+        for backend, session, screen in [
+            (app, app.Session("t9", "zz-test-19", {"state": "finished"}), json.dumps({"text": marker})),
+            (tui, tui.Session(pane="p9"), marker)
+        ]:
+            frontend.backend = backend
+            worker = frontend.Worker(19, "zz-test-19", "old", session)
+            with patch.object(tui, "at_shell", return_value=True), patch.object(backend, "run", return_value=screen):
+                cases.append((f"Completed Codex exec in {backend.__name__}", verdict("zz-test", worker),
+                              ("done zz-test#19", False)))
+            with patch.object(tui, "at_shell", return_value=True), patch.object(backend, "run", side_effect=Failed()):
+                cases.append((f"Lost output in {backend.__name__}", verdict("zz-test", worker),
+                              ("its session exited", False)))
+        for status, text, replacement, cleaned in [
+            (frontend.ENDED, "", False, False), (frontend.ENDED, "", True, False),
+            (frontend.ENDED, marker, False, True), (frontend.ENDED, marker, True, False),
+            (frontend.AT_REST, marker, True, False), (frontend.AT_REST, marker, False, True)
+        ]:
             first = frontend.Worker(19, "zz-test-19", "old", status)
             retry = frontend.Worker(19, "zz-test-19", "new", frontend.BUSY)
             closed = []
@@ -1701,7 +1744,7 @@ def codex_cases():
                 find_space=lambda name: "space",
                 workers=lambda space, dry: iter([first, retry] if replacement else [first]),
                 session_state=lambda state: state,
-                read_screen=lambda session: "work-issue: done zz-test#19",
+                read_screen=lambda session: text,
                 close_tab=lambda tab, dry=False: closed.append(tab))
             launched = {19: None}
             with patch.dict(globals(), read_board=lambda repo: Board([], set())), \
@@ -1834,6 +1877,14 @@ def verdict(repo, worker):
     """(why the worker's session is over, or None; whether it is at rest)."""
     state = frontend.session_state(worker.session)
     if state == frontend.ENDED:
+        if frontend.agent() == "codex":
+            # Noninteractive workers print their report and exit between polls.
+            try:
+                reason = last_line(repo, worker.n, worker.session)
+            except (Failed, OSError):
+                reason = None
+            if reason:
+                return reason, False
         return "its session exited", False
     if state == frontend.AT_REST:
         return last_line(repo, worker.n, worker.session), True
@@ -1919,7 +1970,7 @@ def claim(repo, n, dry):
 def launch_codex(d, repo, space, session, n, chosen, dry):
     wt = WORKTREES / session
     effort = chosen.get("effortLevel")
-    command = shlex.join(codex.command(ROOT, wt, codex.arguments(f"{repo}#{n}", effort, repo)))
+    command = shlex.join(codex.worker_command(ROOT, d, wt, f"{repo}#{n}", effort))
     if not dry:
         run("git", "fetch", "--quiet", "origin", cwd=d)
         WORKTREES.mkdir(exist_ok=True)
@@ -1930,7 +1981,10 @@ def launch_codex(d, repo, space, session, n, chosen, dry):
         return False
     if dry:
         log(f"{repo}#{n}: would start, in {wt}: {command}")
-    frontend.start_session(space, session, wt, command, {"OXC0_AUTOPILOT": "1"}, dry=dry)
+    env = {"OXC0_AUTOPILOT": "1"}
+    if os.environ.get("CODEX_HOME"):
+        env["CODEX_HOME"] = os.environ["CODEX_HOME"]
+    frontend.start_session(space, session, wt, command, env, dry=dry)
     if not dry:
         log(f"{repo}#{n}: started {session} in {wt}" + (f" on {effort} effort" if effort else ""))
     return True

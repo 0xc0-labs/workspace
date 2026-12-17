@@ -59,8 +59,46 @@ Claude Code and Codex share a single `AGENTS.md` in each checkout. Use the
 wrapper or Herdr inside a nested repo. The launcher sets the project root
 marker to `herdr/autopilot.conf` so Codex loads the workspace and local
 guides, skills and trusted hooks even in linked worktrees. Bare `codex`
-inside a repo can stop at its own Git root. The CLI runs with workspace writes and on-request approvals.
-A worker can wait for network, Git or trust approval. Check its tab.
+inside a repo can stop at its own Git root.
+
+Manual sessions keep the operator's Codex sandbox and approval settings.
+Only an autopilot worker with a named issue uses the optional native Codex
+profile `herdr-worker`. To opt in, create `herdr-worker.config.toml` in
+`$CODEX_HOME` (default `~/.codex`) on the machine running the pilot. At
+launch the pilot checks for the file. Without it, the worker stays interactive
+with `--sandbox workspace-write --ask-for-approval on-request`.
+
+The profile opts workers into noninteractive `codex exec --profile herdr-worker`.
+It must select a permission set named `herdr` and provide its base permissions
+and approval policy. For each launch the pilot grants that set write access
+to the repo's shared `.git` and the issue worktree's Git metadata. This permits
+branch changes in the shared repo. Keep the profile on the worker machine and
+review its network and filesystem permissions before enabling it.
+
+Example `herdr-worker.config.toml` tested on the worker machine:
+
+```toml
+default_permissions = "herdr"
+approval_policy = "never"
+
+[permissions.herdr]
+extends = ":workspace"
+
+[permissions.herdr.filesystem.":workspace_roots"]
+".git" = "write"
+
+[permissions.herdr.network]
+enabled = true
+```
+
+This enables outbound networking and disables approval prompts. The workspace
+sandbox remains in effect without full filesystem access. Commands requiring
+permissions outside this profile fail.
+
+Review project trust and `/hooks` interactively before any unattended run.
+The pilot leaves hook trust to Codex. Both front ends read the final marker
+after the process exits. Missing output or an unexpected exit leaves the
+worktree and branch available for recovery.
 
 Context7 is configured in packages and artistlabco.com. Cauce gets Chrome
 DevTools in an isolated headless browser. The launcher lists reviewed commands
