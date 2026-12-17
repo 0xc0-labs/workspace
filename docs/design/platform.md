@@ -661,13 +661,22 @@ Temporal and runs each agent through the namespace's gateway
 
 **Matchmark will use Pydantic AI as its only agent runtime** (operator
 decision, 2026-12-17, workspace#387). Coding tasks will move from the
-Claude Agent SDK to Coder, which already uses Pydantic AI. All agents,
-including Coder in its sandbox, will send model requests through
-Matchmark's gateway to OpenAI. The operator has set
-the Claude Agent SDK aside for now. This supersedes the 2026-11-19 choice
-to run the operator's workspace on the SDK using a Claude subscription.
-The [agent standard](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/agent-standard.md)
-describes the product design. The [subscription token risks](../accepted-risks.md)
+Claude Agent SDK to Coder, which already uses Pydantic AI. Every model
+request must pass through Matchmark's gateway, including requests from
+Coder in its sandbox. This supersedes the 2026-11-19 choice to run the
+operator's workspace on the SDK using a Claude subscription.
+
+**OpenAI is the first provider for the operator's workspace.** Matchmark
+remains independent of the model provider. The first integration will use
+a personal OpenAI connection via OAuth
+([matchmark#413](https://github.com/0xc0-labs/matchmark/issues/413)).
+Each user must consent separately and keep personal credentials private.
+No OpenAI API keys need to be provisioned at this stage. This decision
+does not initiate hosted model calls or trigger a deployment.
+
+Matchmark's [agent standard](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/agent-standard.md)
+and [workspace design](https://github.com/0xc0-labs/matchmark/blob/main/docs/platform/workspaces.md)
+describe the product rules. The [subscription token risks](../accepted-risks.md)
 remain open until the deployed worker and sandboxes have switched over and
 the operator has retired the token.
 
