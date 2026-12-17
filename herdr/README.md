@@ -68,8 +68,9 @@ profile `herdr-worker`. To opt in, create `herdr-worker.config.toml` in
 launch the pilot checks for the file. Without it, the worker stays interactive
 with `--sandbox workspace-write --ask-for-approval on-request`.
 
-The profile opts workers into noninteractive `codex exec --profile herdr-worker`.
-It must select a permission set named `herdr` and provide its base permissions
+The app starts interactive `codex --profile herdr-worker` so Core can detect
+the agent. The TUI starts `codex exec --profile herdr-worker`. The profile
+must select a permission set named `herdr` and provide its base permissions
 and approval policy. For each launch the pilot grants that set write access
 to the repo's shared `.git` and the issue worktree's Git metadata. This permits
 branch changes in the shared repo. Keep the profile on the worker machine and
@@ -162,7 +163,7 @@ Then, every minute, it:
    operator looks at what is in it, saves or discards it, and removes it
    (`git worktree remove --force .worktrees/<name>-<n>` from the repo's
    clone). It never closes a session that is working or waiting on the operator;
-2. starts one session per free slot, in a tab named after it, on the repo's
+2. starts one session per free slot, in a dedicated tab, on the repo's
    Ready issues blocked by nothing open, by priority, then number:
 
    ```sh
@@ -278,16 +279,16 @@ opened by hand are (In the app, below):
 
 Everything of one repo carries `herdr.space=oxc0-<name>`, which puts it in one
 space of the app. When the window answers (`herdr-app status` exits 0), the
-space is named `<name>` and the tabs `<name>-<n>` and `autopilot`, as in the
-TUI; when it does not, they still start, with the space and the tab unnamed
+space is named `<name>` and the tabs `#<n>` and `autopilot`. When the window
+does not answer, they still start, with the space and the tab unnamed
 and nothing else different. Each is made in the background, with no parent
 and no notes (`--no-parent --no-notify`), so the focus does not move:
 
 ```sh
-hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <issue worktree> \
+hc run --bg --keep --no-parent --no-notify --json --name <name>-<n> --cwd <repo> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-<n> \
   --label oxc0.space=<name> --label oxc0.role=worker --label oxc0.issue=<n> \
-  -- env OXC0_AUTOPILOT=1 mise exec -C <workspace> -- codex -C <checkout> <workspace options> '$work-issue <repo>#<n>'
+  -- env OXC0_AUTOPILOT=1 mise exec -C <workspace> -- codex -C <issue worktree> <workspace options> '$work-issue <repo>#<n>'
 
 hc run --bg --no-parent --no-notify --json --name <name>-autopilot --cwd <cwd> \
   --label herdr.space=oxc0-<name> --label herdr.tab=oxc0-<name>-autopilot \
@@ -514,6 +515,21 @@ Opening a session types into no terminal and reads no screen: no `hc send`,
 autopilot reads a session's screen only as The autopilot in the app, above,
 says.
 
+## Issue workers in the app
+
+Each worker opens in its repo's space alongside the pilot. Core starts the
+terminal in the primary repo so the app can infer the space name even when
+only worker tabs remain. Codex uses `-C` to work in the issue worktree.
+For example, the tab for `matchmark#413` is named `#413` locally and remotely. The launch
+prompt asks Codex to set its session title to `#413` when the title tool is
+available and keep it after opening a PR. The Core name stays `matchmark-413`.
+
+On the machine running the workers, open the workspace with
+`./tools/codex/run`, review the project
+and use `/hooks` to review and trust the hooks once. Repeat if a hook changes
+or a checkout asks for review. A worker waiting at a trust prompt needs
+the operator. The pilot never answers it.
+
 ## The picker in the app
 
 The desktop app has no plugins like the TUI's: it loads mods, a folder with a
@@ -523,7 +539,12 @@ In the TUI a popup is a script that reads a number, so the two keys are two
 popups. In the app it is one popup with a list and two actions, and one key to
 bind.
 
-It lists the workspace and every repo cloned in it, filtered by name as you
+The picker lists each live issue worker by repo and issue (e.g. `matchmark #413`),
+with its full Core address and status. Filter by issue or address, then press Enter or click
+the worker to focus it. An expired address gives an error. Reopen the
+picker to refresh the list. Ctrl+T has no effect on a worker row.
+
+It also lists the workspace and every repo cloned in it, filtered by name as you
 type, and fills in each repo's autopilot, `on`, `off` or `dead`, once the list
 shows. A popup of the app takes its height from its content (`"height"` in
 `mod.json` only caps it), so the list sets its own: that of its rows, up to
@@ -531,13 +552,15 @@ eleven of them, and it scrolls beyond that. The keys:
 
 | Key | What it runs | Then |
 |---|---|---|
-| Enter, or a click | `bin/open-session <dir> --frontend app` for the entry marked | the popup closes; if the script fails, it stays and shows what it printed |
+| Enter or click a worker | `bin/app-workers --focus <address>` | checks the live worker list again and focuses only that exact terminal, including its machine prefix |
+| Enter or click a repo | `bin/open-session <dir> --frontend app` for the entry marked | the popup closes; if the script fails, it stays and shows what it printed |
 | Ctrl+T | `bin/autopilot toggle <dir> --frontend app`, then `bin/autopilot state <dir> --frontend app` | the line the toggle printed, and the entry's new state |
 | ↑ and ↓ | | mark another entry |
 | Esc | | closes the popup |
 
 The mod has no logic about sessions or pilots of its own, and no path written
-by hand. It runs `bin/pick --list` for the list, `bin/pick --autopilot --list
+by hand. It runs `bin/app-workers --list` for live workers, `bin/pick --list`
+for the repos, `bin/pick --autopilot --list
 --frontend app` for the states, and the two scripts above, and shows what they
 print, their errors included. `bin/pick --list` prints the list the TUI's
 popups show, one entry a line, tab-separated: the directory and the label.
@@ -586,7 +609,7 @@ What a session and a pilot look like there is in In the app and The autopilot
 in the app, above: a session is a terminal of the core, shown as a tab of a
 space of the app, both named after the repo; a pilot's loop is a terminal named
 `<name>-autopilot`, shown as the `autopilot` tab of that space, and each session
-it starts a `<name>-<n>` tab. The popup only has them started, found and ended,
+it starts has a `#<n>` tab. The popup only has them started, found and ended,
 through the scripts.
 
 What the app keeps of the mod, once it has seen it:

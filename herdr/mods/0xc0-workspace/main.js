@@ -47,7 +47,7 @@ export default class Workspace extends View {
     this.failed = false;
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
-    this.input = InputState.new({ placeholder: "Filter the workspace and its repos…" });
+    this.input = InputState.new({ placeholder: "Filter repos and live workers…" });
     this.input.on("change", (_e, cx) => {
       this.filter = this.input.value();
       this.at = 0;
@@ -68,6 +68,14 @@ export default class Workspace extends View {
       this.entries = entriesOf(listed.stdout);
       if (listed.code !== 0) this.report(listed);
       cx.notify();
+      const workers = await script(this.root, "app-workers", ["--list"]);
+      if (workers.code !== 0) this.report(workers);
+      else {
+        for (const { address, name, status } of JSON.parse(workers.stdout)) {
+          this.entries.push({ address, label: `${name} · ${address}`, state: status });
+        }
+        cx.notify();
+      }
       const states = await script(this.root, "pick", ["--autopilot", "--list", ...ASK_APP]);
       for (const { dir, state } of entriesOf(states.stdout)) {
         const entry = this.entries.find((e) => e.dir === dir);
@@ -102,7 +110,9 @@ export default class Workspace extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await script(this.root, "open-session", [entry.dir, ...ASK_APP]);
+        const r = entry.address
+          ? await script(this.root, "app-workers", ["--focus", entry.address])
+          : await script(this.root, "open-session", [entry.dir, ...ASK_APP]);
         if (r.code === 0) return this.leave();
         this.report(r);
       } catch (error) {
@@ -114,7 +124,7 @@ export default class Workspace extends View {
   }
 
   toggle(entry, cx) {
-    if (!entry || this.busy || this.reading) return;
+    if (!entry || entry.address || this.busy || this.reading) return;
     this.busy = `Turning the autopilot of ${entry.label}…`;
     this.said = "";
     cx.notify();
@@ -203,7 +213,7 @@ export default class Workspace extends View {
           .track_scroll(this.scroll)
           .children(rows.map(row))
           .when(this.entries === null && !this.failed, (el) => el.child(h_flex().flex_none().h(ROW).px(10).items_center().text_color(t.muted).child("…")))
-          .when(this.entries !== null && rows.length === 0, (el) => el.child(h_flex().flex_none().h(ROW).px(10).items_center().text_color(t.dim).child("No matching repo."))),
+          .when(this.entries !== null && rows.length === 0, (el) => el.child(h_flex().flex_none().h(ROW).px(10).items_center().text_color(t.dim).child("No matching session."))),
       )
       .when(Boolean(status), (el) =>
         el.child(

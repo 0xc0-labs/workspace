@@ -213,6 +213,24 @@ def listing(labels, finished):
     return rows
 
 
+def worker_title(name):
+    repo, _, number = name.rpartition("-")
+    if not repo or not number.isdigit():
+        return name
+    original = {"github": ".github", "artistlabco-com": "artistlabco.com", "offby1-cc": "offby1.cc"}
+    return f"{original.get(repo, repo)} #{number}"
+
+
+def worker_rows():
+    return [row for row in listing(("oxc0.role=worker",), finished=False) if live(row)]
+
+
+def focus_worker(address):
+    if not any(row["address"] == address for row in worker_rows()):
+        raise Failed(f"worker {address} is no longer live, reopen the picker")
+    focus(address)
+
+
 def find_session(name):
     target = machine()
     if target:
@@ -481,17 +499,18 @@ def start_session(space, name, directory, command, env, dry=False):
         raise Failed(f"{name} is not a session of {space.name}: its name is {space.name}-<issue>")
     program = [*(["env", *[f"{k}={v}" for k, v in env.items()]] if env else []), *shlex.split(command)]
     start = run_command(space.name, name, directory, program, "worker", ["--keep"], [f"oxc0.issue={n}"])
-    begin(start, naming(space.name, name, name), name, dry)
+    begin(start, naming(space.name, name, f"#{n}"), name, dry)
 
 
 def tab_label(name, rest):
     """What the tab of a terminal of repo `name` is called, from the part of its
-    id after `oxc0-`: the session's name, or `autopilot` for the loop's."""
+    id after `oxc0-`: the repo, issue number or `autopilot`."""
     if rest == name:
         return name
     if rest == f"{name}-{PILOT}":
         return PILOT
-    return rest if issue_of(name, rest) is not None else None
+    n = issue_of(name, rest)
+    return f"#{n}" if n is not None else None
 
 
 def name_what_the_machine_started(name, target):
