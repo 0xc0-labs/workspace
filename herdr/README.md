@@ -68,7 +68,8 @@ profile `herdr-worker`. To opt in, create `herdr-worker.config.toml` in
 launch the pilot checks for the file. Without it, the worker stays interactive
 with `--sandbox workspace-write --ask-for-approval on-request`.
 
-The profile opts workers into noninteractive `codex exec --profile herdr-worker`.
+By default the profile starts `codex exec --profile herdr-worker`. The app's
+[shared space](#sharing-an-existing-app-space) uses interactive Codex instead.
 It must select a permission set named `herdr` and provide its base permissions
 and approval policy. For each launch the pilot grants that set write access
 to the repo's shared `.git` and the issue worktree's Git metadata. This permits
@@ -514,6 +515,33 @@ Opening a session types into no terminal and reads no screen: no `hc send`,
 autopilot reads a session's screen only as The autopilot in the app, above,
 says.
 
+## Sharing an existing app space
+
+To keep pilots and issue workers together in an existing Herdr desktop space,
+put its Core `herdr.space` ID alone on one line in the ignored
+`herdr/space.local.conf`. Use the ID from the labels of a live terminal
+in `hc get <terminal> --json`. Leave out the machine prefix. Confirm it on the selected
+host with `hc ls --label herdr.space=<id> --json`. A terminal must be live
+there before the pilot starts and before it claims each issue or creates
+its worktree. A remote pilot receives the ID from the computer that starts it.
+
+The app gives each new pilot and worker a fresh tab. It keeps the repo's
+`oxc0.space` label for discovery and leaves the shared space name and
+existing tabs alone. Restart pilots after changing the file. Removing the
+file restores per-repo spaces for new pilots. Manually opened sessions and
+the TUI keep their existing placement.
+
+In a shared space the app runs Codex interactively so Core can detect its
+agent. The picker and shared worker tabs identify the issue, for example
+`matchmark · issue #413`. Interactive workers ask Codex to keep that title
+after opening a PR when the title tool is available. The Core terminal
+name stays `matchmark-413` for the pilot. The optional `herdr-worker` profile still supplies its permission
+set, scoped Git access and approval policy. On the machine running the
+workers, open the workspace with `./tools/codex/run`, review the project
+and use `/hooks` to review and trust the hooks once. Repeat if a hook changes
+or a checkout asks for review. A worker waiting at a trust prompt needs
+the operator. The pilot never answers it.
+
 ## The picker in the app
 
 The desktop app has no plugins like the TUI's: it loads mods, a folder with a
@@ -523,7 +551,12 @@ In the TUI a popup is a script that reads a number, so the two keys are two
 popups. In the app it is one popup with a list and two actions, and one key to
 bind.
 
-It lists the workspace and every repo cloned in it, filtered by name as you
+The picker lists each live issue worker on its own row with its full Core
+address and status. Filter by issue or address, then press Enter or click
+the worker to focus it. An expired address gives an error. Reopen the
+picker to refresh the list. Ctrl+T has no effect on a worker row.
+
+It also lists the workspace and every repo cloned in it, filtered by name as you
 type, and fills in each repo's autopilot, `on`, `off` or `dead`, once the list
 shows. A popup of the app takes its height from its content (`"height"` in
 `mod.json` only caps it), so the list sets its own: that of its rows, up to
@@ -531,13 +564,15 @@ eleven of them, and it scrolls beyond that. The keys:
 
 | Key | What it runs | Then |
 |---|---|---|
-| Enter, or a click | `bin/open-session <dir> --frontend app` for the entry marked | the popup closes; if the script fails, it stays and shows what it printed |
+| Enter or click a worker | `bin/app-workers --focus <address>` | checks the live worker list again and focuses only that exact terminal, including its machine prefix |
+| Enter or click a repo | `bin/open-session <dir> --frontend app` for the entry marked | the popup closes; if the script fails, it stays and shows what it printed |
 | Ctrl+T | `bin/autopilot toggle <dir> --frontend app`, then `bin/autopilot state <dir> --frontend app` | the line the toggle printed, and the entry's new state |
 | ↑ and ↓ | | mark another entry |
 | Esc | | closes the popup |
 
 The mod has no logic about sessions or pilots of its own, and no path written
-by hand. It runs `bin/pick --list` for the list, `bin/pick --autopilot --list
+by hand. It runs `bin/app-workers --list` for live workers, `bin/pick --list`
+for the repos, `bin/pick --autopilot --list
 --frontend app` for the states, and the two scripts above, and shows what they
 print, their errors included. `bin/pick --list` prints the list the TUI's
 popups show, one entry a line, tab-separated: the directory and the label.

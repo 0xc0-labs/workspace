@@ -15,17 +15,26 @@ def command(workspace, directory, args, *, batch=False):
     return ["mise", "exec", "-C", str(workspace), "--", *cli, "-C", str(directory), *args]
 
 
-def worker_command(workspace, checkout, worktree, issue, effort):
+def issue_title(repo, number):
+    return f"{repo} · issue #{number}"
+
+
+def worker_command(workspace, checkout, worktree, issue, effort, *, interactive=False):
     args = arguments(issue, effort, checkout.name)
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-    if not (home / "herdr-worker.config.toml").is_file():
+    profile = (home / "herdr-worker.config.toml").is_file()
+    if interactive or not profile:
+        title = issue_title(*issue.rsplit("#", 1))
+        args[-1] += (f'\nImmediately call codex_tui.set_thread_title if available with the exact title "{title}". '
+                     'Keep that title throughout this session, including after opening a pull request.')
+    if not profile:
         fallback = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
         return command(workspace, worktree, [*fallback, *args])
     git = checkout / ".git"
     paths = (git, git / "worktrees" / worktree.name)
     rules = ",".join(f'{json.dumps(str(path), ensure_ascii=False)}="write"' for path in paths)
     return command(workspace, worktree, ["--profile", "herdr-worker", "-c",
-                                        f"permissions.herdr.filesystem={{{rules}}}", *args], batch=True)
+                                        f"permissions.herdr.filesystem={{{rules}}}", *args], batch=not interactive)
 
 
 def mcp(repo):

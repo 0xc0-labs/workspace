@@ -31,6 +31,7 @@
 # The machine this computer's sessions run on, when there is one: the
 # operator's own, per computer (herdr/README.md, Sessions on another machine).
 /herdr/machine.local.conf
+/herdr/space.local.conf
 
 mise.local.toml
 
