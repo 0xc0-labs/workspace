@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
-hooks = root / "claude-config/plugins/0xc0/hooks"
+hooks = root / "agent-config/plugins/0xc0/hooks"
 
 
 def run(name, event):

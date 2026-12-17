@@ -102,7 +102,7 @@ else
 fi
 
 # Clone the org repositories before resolving the marketplace revision.
-for repo in .github claude-config infrastructure gitops vault packages offby1.cc artistlabco.com matchmark matchmark-config matchmark-playground cauce; do
+for repo in .github agent-config infrastructure gitops vault packages offby1.cc artistlabco.com matchmark matchmark-config matchmark-playground cauce; do
   echo "==> $repo"
   herdr/bin/autopilot prepare "$repo"
 done

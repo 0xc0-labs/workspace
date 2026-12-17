@@ -34,7 +34,7 @@ for session management, skills, approvals and handoffs.
   as described in herdr/README.md. Ignore Claude flags, plugin installation,
   model names, slash command syntax and trust settings in shared references.
   Codex uses the skills in .agents/skills. If unavailable, read the matching
-  SKILL.md directly. The org's source material is in claude-config/plugins.
+  SKILL.md directly. The org's source material is in agent-config/plugins.
   For application work consult the relevant software-architecture skills.
   Where a repo enables agent-skills keep spec/<feature>.md in the feature PR.
   Load `agent-skills:<name>` from `.agent-skills/current/skills/<name>/SKILL.md`
@@ -52,7 +52,7 @@ for session management, skills, approvals and handoffs.
 | Directory        | Repo              | Contents                                        |
 |------------------|-------------------|-------------------------------------------------|
 | `.github/`       | `.github`         | org Terraform + reusable workflows              |
-| `claude-config/` | `claude-config`   | marketplace and `0xc0` plugin (hooks, skills)   |
+| `agent-config/` | `agent-config`   | marketplace and `0xc0` plugin (hooks, skills)   |
 | `infrastructure/`| `infrastructure`  | Packer + OpenTofu + Ansible + docs              |
 | `gitops/`        | `gitops`          | ArgoCD manifests: `bootstrap/prod/`, `platform/`, `apps/` |
 | `vault/`         | `vault`           | OpenTofu configuration of the cluster's Vault   |
@@ -71,7 +71,7 @@ Dependency order: `.github` → `infrastructure` → `gitops` → `vault` →
 `matchmark`: it holds definitions for the platform `matchmark` builds.
 `matchmark-playground` comes after `matchmark` too: it is where the
 platform's factory opens its pull requests.
-`claude-config` stands apart: nothing depends on it at deploy time.
+`agent-config` stands apart: nothing depends on it at deploy time.
 A downstream change is not merged until the upstream one is applied.
 
 ## Changes that cross repos
@@ -304,14 +304,14 @@ Plugins keep themselves current (workspace#80):
   when a session started in that repo runs it, so the repo's checkout must be
   on an up-to-date `main`: a merged PR's stale branch may not carry the
   setting.
-- **`agent-skills` is pinned in the org marketplace**, `claude-config`'s
+- **`agent-skills` is pinned in the org marketplace**, `agent-config`'s
   `.claude-plugin/marketplace.json`, by `ref` and `sha`. Moving it is one PR
-  in `claude-config`, which reaches every repo through the `autoUpdate` of
+  in `agent-config`, which reaches every repo through the `autoUpdate` of
   `0xc0-labs`: no `.claude/` commit in each. Why, in
   `docs/design/how-we-work.md`.
 - **Any change under a plugin's directory bumps its `version` in
   `plugin.json`**, the only place it lives: a session gets a new copy only
-  when the version changes. `claude-config`'s CI fails a PR that does not
+  when the version changes. `agent-config`'s CI fails a PR that does not
   (`.github`'s `plugin-version` workflow).
 - **A change to a repo's `.claude/` is committed by the operator.** A
   session's permission classifier refuses to commit its own Claude Code
