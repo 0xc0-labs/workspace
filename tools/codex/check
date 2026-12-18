@@ -16,7 +16,7 @@ def check_context(directory):
     for guide in {ROOT / "AGENTS.md", directory / "AGENTS.md"}:
         text = guide.read_text().strip()
         assert text and json.dumps(text, ensure_ascii=False)[1:-1] in prompt, guide
-    for skill in ("work-issue", "orchestrate", "repo-status", "project-status", "repo-branch",
+    for skill in ("work-issue", "orchestrate", "cron", "loop", "repo-status", "project-status", "repo-branch",
                   "vault-secret", "test-driven-development", "hexagonal-architecture"):
         assert f"{skill}/SKILL.md" in prompt, (directory, skill)
     manifest = directory / ".mcp.json"

@@ -120,6 +120,64 @@ Set the same choice at both ends of a remote setup. Stop pilots before
 switching and close existing sessions when safe. The picker focuses an open
 session by name regardless of the program it runs.
 
+### Local Codex timers
+
+Start a fresh workspace Codex session after adding these skills. In chat:
+
+```text
+$loop 15m for 4 ticks, report whether the current pull request passed CI
+$cron create "0 9 * * 1-5" Europe/Madrid for 5 ticks, summarize the open issues
+$cron list
+$cron cancel 1234abcd
+```
+
+These are workspace skills. Codex CLI 0.178.0 has no built-in `/cron`.
+A timer sends a prompt to the same thread via `codex queue --resume`.
+It runs locally on Linux or macOS with Python 3.11+ and the pinned Codex
+CLI. It installs no service and restarts neither itself nor Herdr. The
+machine must stay awake and the launcher must allow a detached process
+to survive. Verify with `list` after creation. An inactive timer cannot
+wake the thread. A queued prompt may wait for a live Codex session. A
+warning, timeout or queue failure stops the timer with uncertain delivery.
+Check the thread before retrying. An idle timer makes no model calls.
+Each resulting turn uses the account's normal model allowance.
+
+For direct use from a separate Herdr terminal in the workspace, export
+`CODEX_THREAD_ID` with the existing thread UUID or pass `--thread UUID`
+to each action other than preview. The CLI defaults to one tick. Example:
+
+```sh
+tools/codex/schedule preview --cron '0 9 * * 1-5' --zone Europe/Madrid --count 5
+tools/codex/schedule create --every 15m --zone UTC --count 4 --stdin <<'PROMPT'
+Report the current CI status. Do not merge.
+PROMPT
+tools/codex/schedule list
+tools/codex/schedule cancel 1234abcd
+tools/codex/schedule run --every 10m --zone UTC --message 'Report CI status once.'
+```
+
+`run` waits in the foreground for one tick. Stop it with Ctrl-C.
+`create` starts a detached timer for 1 to 24 ticks. Only one timer per
+user and thread can run on a host. Cancellation stops future ticks within
+about a second. It cannot retract a message already submitted. For a
+recurring timer each delivery before the final slot includes a one-use
+receipt instruction. Subsequent ticks are skipped until Codex acknowledges
+that delivery. This limits pending prompts without detecting whether a
+turn has finished. Skipped ticks are never replayed. Scheduling grants no
+new permissions. Keep secrets out of prompts. The private directory
+`~/.cache/codex-schedule` holds status, locks and temporary receipt IDs,
+never prompt text. The message is visible in the queue command's arguments
+and the conversation.
+
+Use `--every` with 1 to 9999 whole minutes, hours or days (`m`, `h`, `d`).
+Or use `--cron` with minute (0–59), hour (0–23), day (1–31), month (1–12)
+and weekday (0–7, Sunday 0 or 7). Each field accepts `*`, `*/n` with a
+positive step up to 99, comma-separated numbers, or one inclusive range.
+When both day fields are restricted either may match. Provide an IANA zone.
+Missing local times are skipped and repeated times fire only once.
+
+Run the offline checks with `mise exec -- python3 -B tools/codex/test_schedule.py`.
+
 ## Autopilot
 
 `bin/autopilot start <repo>`, or picking a repo from the key, gives the
