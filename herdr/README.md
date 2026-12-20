@@ -818,10 +818,34 @@ are stand-ins of the documented shape (`hc schema`, `MachineView`).
 
 ## Models
 
-Codex uses the operator's configured model. A board item with Low, Medium
-or High effort sets `model_reasoning_effort` for that worker only. Opus,
-Sonnet and Haiku apply only to the Claude backend, which keeps the repo's
-`.claude/settings.json` defaults and per-issue overrides.
+The board's **Effort** field selects the model and reasoning effort for Codex
+autopilot workers in both Herdr front ends, with the worker profile or the
+fallback sandbox. The launch log and dry run show the selected model.
+
+| Board Effort | Codex model | Reasoning effort |
+|---|---|---|
+| Low | `gpt-6-luna` | `low` |
+| Medium | `gpt-6.2-sol` | `medium` |
+| High | `gpt-6.3-astra` | `high` |
+| Empty or unknown | `gpt-6.2-sol` | From the effective Codex configuration |
+
+Before moving an issue to Ready, the orchestrator sets **Effort** from the
+issue's scope. Use Low for small, bounded changes, Medium for routine work
+and High for architecture, security and risky changes. Set the field on the
+project board or use:
+
+```sh
+mise exec -- gh project item-edit 1 --owner 0xc0-labs --url <issue-url> --field Effort --value High
+```
+
+The Codex worker prompt requests `gpt-6.3-astra` at medium reasoning effort
+for any required security-auditor subagent. Other reviewers inherit the worker's
+model. Codex must report if the reviewer tool cannot select the requested
+model or effort. The prompt relies on tool support and the worker to follow it.
+
+Manual sessions and the orchestrator use their own Codex configuration. The
+board's **Model** field applies to Claude Code, which reads its repo defaults
+and its per-issue Model and Effort overrides as before.
 
 ## Names
 
@@ -1204,9 +1228,11 @@ reading the answers of `hc` and `herdr-app`, and the autopilot's flow of
 round's choice of which sessions to close (a session at rest with its issue
 closed, open or unreadable, one working, one with its last line) and the
 board read it rests on, with and without the `Model` and `Effort` fields; how
-a session starts with a model only, an effort only, both or neither (its
-settings file and the log line); it also says what each backend has. Of those answers, the rows of `hc ls`, the
-answers of `hc run`, `hc rm`, `hc wait` and `hc read` (`{"complete": true,
+a Claude session starts with a model only, an effort only, both or neither
+(its settings file and the log line); how both front ends pass the Codex worker
+model, effort and review prompt with and without the profile; and how manual
+Codex sessions launch. It also says what each backend has. Of those answers,
+the rows of `hc ls`, the answers of `hc run`, `hc rm`, `hc wait` and `hc read` (`{"complete": true,
 "how": "stitched", "text": …}`), the fields of `hc get` (including
 `foreground`, a running loop's too, 0xc0-labs/workspace#235) and `herdr-app
 do`'s `{"ok": true}` were recorded from the real programs

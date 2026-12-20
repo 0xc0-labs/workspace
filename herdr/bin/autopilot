@@ -35,7 +35,7 @@ rest with its issue closed, and starts one session per free slot:
 
   mise exec -C <workspace> -- codex -C <worktree> <workspace options> '$work-issue <repo>#<n>'
 
-Codex uses its configured model and takes Effort from the board when set.
+The board's Effort selects a Codex worker's model and reasoning effort.
 The optional Claude backend also takes Model from the board.
 
 It never closes a session that is working or waiting on the operator, and
@@ -1675,10 +1675,11 @@ def codex_cases():
                 args, kw = calls.pop()
                 wt = WORKTREES / "gitops-19"
                 cli = ["codex"] if dry else ["codex", "exec"]
-                prompt = "$work-issue gitops#19"
+                prompt = "$work-issue gitops#19\n\n" + codex.SECURITY_REVIEW
                 cases.append(("Codex issue session", (args[2], shlex.split(args[3]), args[4], kw),
                               (wt, ["mise", "exec", "-C", str(ROOT), "--", *cli, "-C", str(wt),
-                                    *options, *codex.CONFIG, "-c", 'model_reasoning_effort="high"', prompt],
+                                    *options, *codex.CONFIG, "--model", "gpt-6.3-astra", "-c",
+                                    'model_reasoning_effort="high"', prompt],
                                worker_env, {"dry": dry})))
                 cases.append(("Codex worktree", commands.copy(), [] if dry else [
                     ("git", "fetch", "--quiet", "origin"),
@@ -1689,9 +1690,9 @@ def codex_cases():
             default = Path(home) / ".codex"
             default.mkdir()
             (default / "herdr-worker.config.toml").touch()
-            cmd = codex.worker_command(ROOT, Path("/ws/gitops"), wt, "gitops#19", None)
+            cmd = codex.worker_command(ROOT, Path("/ws/gitops"), wt, "gitops#19", "gpt-6.2-sol", None)
             cases.append(("Default worker profile", cmd[5:],
-                          ["codex", "exec", "-C", str(wt), *options, *codex.CONFIG, "$work-issue gitops#19"]))
+                          ["codex", "exec", "-C", str(wt), *options, *codex.CONFIG, "--model", "gpt-6.2-sol", prompt]))
             commands.clear()
             with contextlib.redirect_stdout(io.StringIO()):
                 launch(Path("/ws/gitops"), "gitops", "space", "gitops-19", 19, {}, True)
@@ -1757,6 +1758,49 @@ def codex_cases():
                           (["old", "cleanup"] if cleaned else ["old"], replacement)))
     finally:
         frontend.backend, globals()["claim"], globals()["run"] = saved
+    return cases
+
+
+def worker_model_cases():
+    from unittest.mock import patch
+    from frontend import tui
+
+    cases = []
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, CODEX_HOME=tmp), \
+            patch.object(app, "begin") as begin, patch.object(tui, "run") as pane_run, \
+            patch.object(tui, "herdr", return_value={"root_pane": {"pane_id": "p1"}}), \
+            patch.multiple(__name__, WORKTREES=Path(tmp) / "worktrees",
+                           run=lambda *args, **kw: None, claim=lambda *args: True):
+        for profile in (False, True):
+            if profile:
+                (Path(tmp) / "herdr-worker.config.toml").touch()
+            for backend, space in ((tui, tui.Space("w1", "gitops")), (app, app.Space("gitops"))):
+                for effort, model, reasoning in (
+                    ("Low", "gpt-6-luna", "low"),
+                    ("Medium", "gpt-6.2-sol", "medium"),
+                    ("High", "gpt-6.3-astra", "high"),
+                    (None, "gpt-6.2-sol", None),
+                    ("Max", "gpt-6.2-sol", None),
+                ):
+                    chosen = item_settings({"model": {"name": "Opus"},
+                                            "effort": {"name": effort} if effort else None})
+                    with patch.object(frontend, "backend", backend), \
+                            contextlib.redirect_stdout(io.StringIO()) as output:
+                        launch(Path("/ws/gitops"), "gitops", space, "gitops-19", 19, chosen, False)
+                    if backend is app:
+                        args = begin.call_args.args[0]
+                    else:
+                        args = shlex.split(pane_run.call_args.args[-1])
+                    config = [arg for arg in args if arg.startswith("model_reasoning_effort=")]
+                    prompt = args[-1]
+                    report = f"started gitops-19 on {model}" + (f", {reasoning}" if reasoning else "")
+                    review = 'model="gpt-6.3-astra", reasoning_effort="medium", and fork_turns="none"'
+                    cases.append((f"{backend.__name__} worker, profile={profile}, board Effort={effort}",
+                                  (args[args.index("--model") + 1], config,
+                                   args[args.index("codex") + 1], report in output.getvalue(),
+                                   prompt.startswith("$work-issue gitops#19\n"), review in prompt),
+                                  (model, [f'model_reasoning_effort="{reasoning}"'] if reasoning else [],
+                                   "exec" if profile and backend is tui else "-C", True, True, True)))
     return cases
 
 
@@ -1864,6 +1908,7 @@ def self_test():
         frontend.agent = lambda: "codex"
         frontend_results.extend(codex_cases())
         frontend_results.extend(app_worker_cases())
+        frontend_results.extend(worker_model_cases())
     finally:
         frontend.agent = saved_agent
     failed_frontend = [c for c in frontend_results if c[1] != c[2]]
@@ -2020,9 +2065,11 @@ def claim(repo, n, dry):
 
 def launch_codex(d, repo, space, session, n, chosen, dry):
     wt = WORKTREES / session
-    effort = chosen.get("effortLevel")
+    model, effort = codex.worker_selection(chosen.get("effortLevel"))
+    selection = f" on {model}" + (f", {effort}" if effort else "")
     interactive = isinstance(space, app.Space)
-    command = shlex.join(codex.worker_command(ROOT, d, wt, f"{repo}#{n}", effort, interactive=interactive))
+    command = shlex.join(codex.worker_command(ROOT, d, wt, f"{repo}#{n}", model, effort,
+                                             interactive=interactive))
     if not dry:
         run("git", "fetch", "--quiet", "origin", cwd=d)
         WORKTREES.mkdir(exist_ok=True)
@@ -2032,14 +2079,14 @@ def launch_codex(d, repo, space, session, n, chosen, dry):
             run("git", "worktree", "remove", str(wt), cwd=d)
         return False
     if dry:
-        log(f"{repo}#{n}: would start, in {wt}: {command}")
+        log(f"{repo}#{n}: would start{selection}, in {wt}: {command}")
     env = {"OXC0_AUTOPILOT": "1"}
     if os.environ.get("CODEX_HOME"):
         env["CODEX_HOME"] = os.environ["CODEX_HOME"]
     # Core infers the repo space from the terminal cwd. Codex uses -C for the worktree.
     frontend.start_session(space, session, d if interactive else wt, command, env, dry=dry)
     if not dry:
-        log(f"{repo}#{n}: started {session} in {wt}" + (f" on {effort} effort" if effort else ""))
+        log(f"{repo}#{n}: started {session}{selection} in {wt}")
     return True
 
 
