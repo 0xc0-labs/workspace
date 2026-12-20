@@ -8,6 +8,17 @@ from pathlib import Path
 CONFIG = ['-c', 'project_root_markers=["herdr/autopilot.conf"]',
           '-c', 'project_doc_max_bytes=131072']
 
+WORKER_MODELS = {"low": "gpt-6-luna", "medium": "gpt-6.2-sol", "high": "gpt-6.3-astra"}
+SECURITY_REVIEW = (
+    "If the work-issue review rules require a security-auditor, use spawn_agent with "
+    'model="gpt-6.3-astra", reasoning_effort="medium", and fork_turns="none". '
+    "In the self-contained brief, include the checkout path, the issue and its acceptance criteria, "
+    "how to read the diff, the applicable reviewer instructions, and the requirement to report findings "
+    "without editing files. Other reviewers inherit this worker's model and effort. "
+    "If the tool cannot select the security-auditor model or effort, report the limitation "
+    "and follow the existing review requirements."
+)
+
 
 def command(workspace, directory, args, *, batch=False):
     # Herdr Core inherits mise, but not the tools activated by an interactive shell.
@@ -15,14 +26,24 @@ def command(workspace, directory, args, *, batch=False):
     return ["mise", "exec", "-C", str(workspace), "--", *cli, "-C", str(directory), *args]
 
 
-def worker_command(workspace, checkout, worktree, issue, effort, *, interactive=False):
-    args = arguments(issue, effort, checkout.name)
+def worker_selection(effort):
+    if effort in WORKER_MODELS:
+        return WORKER_MODELS[effort], effort
+    return WORKER_MODELS["medium"], None
+
+
+def worker_command(workspace, checkout, worktree, issue, model, effort, *, interactive=False):
+    *args, prompt = arguments(issue, repo=checkout.name)
+    args.extend(["--model", model])
+    if effort:
+        args.extend(["-c", f'model_reasoning_effort="{effort}"'])
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     profile = (home / "herdr-worker.config.toml").is_file()
     if interactive:
         title = "#" + issue.rsplit("#", 1)[1]
-        args[-1] += (f'\nImmediately call codex_tui.set_thread_title if available with the exact title "{title}". '
-                     'Keep that title throughout this session, including after opening a pull request.')
+        prompt += (f'\nImmediately call codex_tui.set_thread_title if available with the exact title "{title}". '
+                   'Keep that title throughout this session, including after opening a pull request.')
+    args.append(f"{prompt}\n\n{SECURITY_REVIEW}")
     if not profile:
         fallback = ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
         return command(workspace, worktree, [*fallback, *args])
@@ -45,15 +66,13 @@ def mcp(repo):
     return None
 
 
-def arguments(issue=None, effort=None, repo=None):
+def arguments(issue=None, *, repo=None):
     args = list(CONFIG)
     server = mcp(repo)
     if server:
         name, program, argv = server
         args.extend(["-c", f'mcp_servers.{name}.command={json.dumps(program)}',
                      "-c", f'mcp_servers.{name}.args={json.dumps(argv)}'])
-    if effort:
-        args.extend(["-c", f'model_reasoning_effort="{effort}"'])
     if issue is not None:
         args.append(f"$work-issue {issue}".rstrip())
     return args
