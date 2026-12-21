@@ -71,9 +71,34 @@ checks and image run on GitHub's runners, and its release, which logs in to
 Vault for the promoter's token, on the self-hosted ones (below). How a repo
 calls it is in the
 [`.github` README](https://github.com/0xc0-labs/.github/blob/main/README.md#application-repos).
-Matchmark has no staging either, until its console exists (operator
-decision, 2026-11-19; workspace#252): every merge to `main` of `matchmark` is
-a release, with a prod PR in `gitops`.
+
+<a name="matchmark-staging"></a>
+
+**Matchmark will go to staging first** (operator decision, 2026-12-21,
+[workspace#398](https://github.com/0xc0-labs/workspace/issues/398)).
+Matchmark began with a release on every merge to `main` while it had no
+console (2026-11-19, workspace#252). Once Grafito can read Work records
+through the API, staging will let the operator test the console against a
+real database without touching production.
+
+Under the [staging rules](#staging), the Argo CD application and namespace
+will both be `matchmark-staging`. Only WARP users will reach the console at
+`matchmark-staging.int.0xc0.cc`. The console server will use the internal
+API for read-only access to one project in a separate database with
+synthetic data only. [Personal identity and project membership][identity]
+and [hosted inference][inference] each have their own prerequisites and
+stay disabled at first.
+
+The first deployment requires verified images, staging credentials, a
+database migration and observability. Automatic promotion waits for Argo CD
+to sync the staging image pins. Then CI will cut a release candidate from
+each successful `main` build. Only staging will advance automatically once
+the `gitops` PR passes its checks. Production stays unchanged until the
+operator releases the same image digests tested in staging and merges the
+prod PR.
+
+[identity]: https://github.com/0xc0-labs/matchmark/issues/508
+[inference]: https://github.com/0xc0-labs/workspace/issues/387
 
 **Cauce has a staging, and its production changes by a manual release**
 (operator decision, 2026-12-03; workspace#329). It began with none
@@ -214,6 +239,8 @@ bake a third-party repo into the runner image), not PGlite (no Payload
 adapter, and it does not behave as a server under concurrency), not a
 service container: it ties the tests to the workflow that starts it, where
 the same `pnpm test` must run on GitHub's runners and on a Mac.
+
+<a name="staging"></a>
 
 **Staging is a second environment of the same application.** In `gitops`,
 an application is one folder with one directory per environment:
