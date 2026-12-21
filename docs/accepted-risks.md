@@ -123,23 +123,19 @@ explicit decision from the operator.
   Temporal's UI supports (OIDC), with the server asking for a token. The
   detail is in `gitops`'
   [`apps/matchmark/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md#temporal).
-- The pod of Matchmark's factory worker holds the token of the operator's
-  Claude subscription (accepted by the operator on 2026-11-20;
-  workspace#260): the operator's own workspace runs on the Claude Agent SDK,
-  paid by that subscription, and the SDK's process needs the token where it
-  runs. Whoever gets into that pod, or reads its Secret, can spend the
-  operator's plan from elsewhere until the token is revoked. What limits it is
-  that the token can only make model requests and lasts one year; that
-  nothing connects to the worker; that the agents it runs today have no
-  tools, so an idea that tries to manipulate one has nothing to read the
-  token with; and that the token is in Vault, at
-  `apps/matchmark/claude-subscription`, and in that pod and, from phase 2, in
-  the sandboxes' namespace too (see below). What ends an incident is the
-  operator revoking the token and writing a new one in Vault. The detail is
-  in `gitops`'
-  [`apps/matchmark/README.md`](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md#the-factory-worker)
-  and its
-  [route](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md#the-subscription-route).
+- **Matchmark's factory worker and the Claude subscription token** (accepted
+  by the operator on 2026-11-20, workspace#260). In the Claude Agent SDK
+  deployment, the worker gets the operator's token from Vault at
+  `apps/matchmark/claude-subscription`. Anyone who compromises the pod or
+  reads its Secret can spend the operator's plan elsewhere. The token only
+  authorizes model requests and has a one-year lifetime. The worker accepts
+  no inbound connections. If the token leaks before the switch, the operator
+  revokes it and writes a replacement in Vault only if the SDK still needs one.
+  The [runtime decision](design/platform.md) of
+  2026-12-17 (workspace#387) leaves this risk open until the deployed worker
+  has switched to Pydantic AI, has lost access to the subscription token
+  and the operator has revoked it. See the
+  [GitOps deployment guide](https://github.com/0xc0-labs/gitops/blob/main/apps/matchmark/README.md).
 - The containers of `vm-rke2-06`, the sandbox node, run without an SELinux
   label (accepted by the operator on 2026-11-20; workspace#266, narrowed to
   that node alone on 2026-11-25; workspace#288): gVisor's `runsc`, which
@@ -174,24 +170,20 @@ explicit decision from the operator.
   `matchmark`'s
   [`docs/factory/git-host.md`](https://github.com/0xc0-labs/matchmark/blob/main/docs/factory/git-host.md#it-opens-pull-requests-and-never-merges),
   section "It opens pull requests and never merges".
-- A sandbox of Matchmark's coding agent holds the token of the operator's
-  Claude subscription (accepted by the operator on 2026-11-20;
-  workspace#272): in the operator's workspace the coding agent is the Claude
-  Agent SDK, paid by that subscription, and it runs inside the sandbox, so
-  the token is where the agent's own commands run. Vault delivers it to the
-  sandboxes' namespace, `matchmark-sandboxes`, which reads that one path and
-  nothing else (vault#95, applied on 2026-11-20). A coding agent that is
-  manipulated by what it reads could read the token. What limits it is that
-  the commands the agent runs do not inherit the token (the runner sets
-  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`), which lowers the risk and does not
-  remove it; that the sandbox's network reaches Matchmark's gateway and a
-  proxy with a fixed list of hosts, and nothing else, DNS included; that the
-  worker looks for the token in the change before it pushes anything; and
-  that the token can only make model requests. What ends an incident is the
-  operator revoking the token and writing a new one in Vault. The detail is
-  in `matchmark`'s
-  [`docs/architecture/sandbox.md`](https://github.com/0xc0-labs/matchmark/blob/main/docs/architecture/sandbox.md#what-the-sandbox-holds),
-  section "What the sandbox holds".
+- **Matchmark's coding sandbox and the Claude subscription token** (accepted
+  by the operator on 2026-11-20, workspace#272). In the SDK deployment,
+  Vault delivers the same token to `matchmark-sandboxes` (vault#95, applied
+  on 2026-11-20). The policy also allows the shared `ghcr-pull` credential
+  for pulling the runner image. A manipulated agent could read the
+  subscription token where it runs commands. The runner sets
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` to keep it out of subprocess
+  environments. Sandbox egress is limited to Matchmark's gateway and a
+  proxy with a fixed list of hosts. The worker checks for the token in
+  changes before pushing. These controls reduce exposure. Switching the
+  worker alone leaves this risk open until coding tasks move from the
+  Claude Agent SDK to Coder, the sandboxes lose access to the subscription
+  token and the operator revokes it (workspace#387). See Matchmark's
+  [sandbox design](https://github.com/0xc0-labs/matchmark/blob/main/docs/architecture/sandbox.md).
 - The bootstrap key of Cauce's staging Zitadel stays in the cluster as a Secret
   (accepted on 2026-12-04; workspace#332): the key belongs to a machine user
   that owns the instance, and Zitadel writes it to a Kubernetes Secret at its
